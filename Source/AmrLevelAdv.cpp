@@ -408,10 +408,9 @@ AmrLevelAdv::advance (Real time,
     const int kOffset = ( d == 2 ? 1 : 0);
 
     // Loop over all the patches at this level
-    for (MFIter mfi(Sborder, true); mfi.isValid(); ++mfi)
+    for (MFIter mfi(fluxes[d], true); mfi.isValid(); ++mfi)
     {
       const Box& bx = mfi.tilebox();
-      const Box& bxGrow = mfi.tilebox().growHi(d,1);
 
       // Indexable arrays for the data, and the directional flux
       // Based on the vertex-centred definition of the flux array, the
@@ -420,12 +419,12 @@ AmrLevelAdv::advance (Real time,
       const auto& fluxArr = fluxes[d].array(mfi);
       const Real v = vel[d];
 
-      ParallelFor(bxGrow, [=] AMREX_GPU_DEVICE ( int i, int j, int k) noexcept
-		      {
-			// Conservative flux for the first-order
-			// backward difference method
-			fluxArr(i,j,k) = v * arr(i-iOffset, j-jOffset, k-kOffset);
-		      });
+      ParallelFor(bx, [=] AMREX_GPU_DEVICE ( int i, int j, int k) noexcept
+      		      {
+      			// Conservative flux for the first-order
+      			// backward difference method
+      			fluxArr(i,j,k) = v * arr(i-iOffset, j-jOffset, k-kOffset);
+      		      });
 
       // const Dim3 lo = lbound(bx);
       // const Dim3 hi = ubound(bx);
@@ -439,10 +438,35 @@ AmrLevelAdv::advance (Real time,
       // 	  }
       // 	}
       // }
+    }
+
+    // Now we have fluxes, we can update data
+    for (MFIter mfi(Sborder); mfi.isValid(); ++mfi)
+    {
+      const Box& bx = mfi.tilebox();
+
+      // Indexable arrays for the data, and the directional flux
+      // Based on the vertex-centred definition of the flux array, the
+      // data array runs from e.g. [0,N] and the flux array from [0,N+1]
+      const auto& arr = Sborder.array(mfi);
+      const auto& fluxArr = fluxes[d].array(mfi);
+
+      // const Dim3 lo = lbound(bx);
+      // const Dim3 hi = ubound(bx);
+      // for(int k = lo.z; k <= hi.z; k++)
+      // {
+      // 	for(int j = lo.y; j <= hi.y; j++)
+      // 	{
+      // 	  for(int i = lo.x; i <= hi.x; i++)
+      // 	  {
+      // 	    amrex::Print() << " (i,j,k) = (" << i << ", " << j << ", " << k << "), flux = " << fluxArr(i,j,k) << " vel = " << vel[d] << " arr = " << arr(i-iOffset, j-jOffset, k-kOffset) << " d = " << d << std::endl;
+      // 	  }
+      // 	}
+      // }
       
       // exit(0);
       ParallelFor(bx, [=] AMREX_GPU_DEVICE ( int i, int j, int k) noexcept
-		      {
+      		      {
 			// Conservative update formula
 			arr(i,j,k) = arr(i,j,k)
 			  - (dt / dx[d]) * (fluxArr(i+iOffset, j+jOffset, k+kOffset)
