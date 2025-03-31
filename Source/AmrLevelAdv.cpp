@@ -15,8 +15,8 @@ int      AmrLevelAdv::verbose         = 0;
 Real     AmrLevelAdv::cfl             = 0.9;  // Default value - can be overwritten in settings file
 int      AmrLevelAdv::do_reflux       = 1;
 
-int      AmrLevelAdv::NUM_STATE       = 1;  // One variable in the state
-int      AmrLevelAdv::NUM_GROW        = 3;  // number of ghost cells
+int      AmrLevelAdv::NUM_STATE       = 0;  // One variable in the state
+int      AmrLevelAdv::NUM_GROW        = 2;  // number of ghost cells
 
 // Mechanism for getting code to work on GPU
 ProbParm* AmrLevelAdv::h_prob_parm = nullptr;
@@ -125,13 +125,13 @@ AmrLevelAdv::variableSetUp ()
   const int storedGhostZones = 0;
 
   // Setting up a container for a variable, or vector of variables:
-  // Phi_Type: Enumerator for this variable type
+  // cons_Type: Enumerator for this variable type
   // IndexType::TheCellType(): AMReX can support cell-centred and vertex-centred variables (cell centred here)
   // StateDescriptor::Point: Data can be a point in time, or an interval over time (point here)
   // storedGhostZones: Ghost zones can be stored (e.g. for output).  Generally set to zero.
   // NUM_STATE: Number of variables in the variable vector (1 in the case of advection equation)
   // cell_cons_interp: Controls interpolation between levels - cons_interp is good for finite volume
-  desc_lst.addDescriptor(Phi_Type,IndexType::TheCellType(),
+  desc_lst.addDescriptor(cons_Type,IndexType::TheCellType(),
 			 StateDescriptor::Point,storedGhostZones,NUM_STATE,
 			 &cell_cons_interp);
 
@@ -161,13 +161,47 @@ AmrLevelAdv::variableSetUp ()
   bndryfunc.setRunOnGPU(true);  // I promise the bc function will launch gpu kernels.
   
   // Set up variable-specific information; needs to be done for each variable in NUM_STATE
-  // Phi_Type: Enumerator for the variable type being set
+  // cons_Type: Enumerator for the variable type being set
   // 0: Position of the variable in the variable vector.  Single variable for advection.
   // phi: Name of the variable - appears in output to identify what is being plotted
   // bc: Boundary condition object for this variable (defined above)
   // bndryfunc: The boundary condition function set above
-  desc_lst.setComponent(Phi_Type, 0, "phi", bc,
+
+  #if (AMREX_SPACEDIM == 1)
+  desc_lst.setComponent(cons_Type, 0, "rho", bc,
+      bndryfunc);
+  desc_lst.setComponent(cons_Type, 1, "momX", bc,
+      bndryfunc);
+  desc_lst.setComponent(cons_Type, 2, "E", bc,
+      bndryfunc);
+  AmrLevelAdv::NUM_STATE = 3;
+  #endif
+
+  #elif (AMREX_SPACEDIM == 2)
+  desc_lst.setComponent(cons_Type, 0, "rho", bc,
 			bndryfunc);
+  desc_lst.setComponent(cons_Type, 1, "momX", bc,
+      bndryfunc);
+  desc_lst.setComponent(cons_Type, 2, "momY", bc,
+      bndryfunc);
+  desc_lst.setComponent(cons_Type, 3, "E", bc,
+      bndryfunc);
+  AmrLevelAdv::NUM_STATE = 4;
+  #endif
+
+  #elif (AMREX_SPACEDIM == 3)
+  desc_lst.setComponent(cons_Type, 0, "rho", bc,
+			bndryfunc);
+  desc_lst.setComponent(cons_Type, 1, "momX", bc,
+      bndryfunc);
+  desc_lst.setComponent(cons_Type, 2, "momY", bc,
+      bndryfunc);
+  desc_lst.setComponent(cons_Type, 3, "momZ", bc,
+      bndryfunc);
+  desc_lst.setComponent(cons_Type, 4, "E", bc,
+      bndryfunc);
+  AmrLevelAdv::NUM_STATE = 5;
+  #endif
 }
 
 /**
@@ -204,39 +238,41 @@ AmrLevelAdv::initData ()
 
   // Create a local multifab which can store the initial data, and set
   // it as the global 'new_data' (i.e. data at the current time level)
-  MultiFab& S_new = get_new_data(Phi_Type);
+  MultiFab& S_new = get_new_data(cons_Type);
 
-  // Loop over all the multifabs (patches) at this level
-  for (MFIter mfi(S_new); mfi.isValid(); ++mfi)
-  {
+  initdata(S_new, geom);
+  AMREX_ASSERT(!S_new.contains_nan());
+
+  // // Loop over all the multifabs (patches) at this level
+  // for (MFIter mfi(S_new); mfi.isValid(); ++mfi)
+  // {
     
-    const Box& box = mfi.validbox();
-    // The Array4 can be accessed, on CPU and GPU, through its indices, e.g. arr(i,j,k)
-    // This determines and Array4 of the initial data which exists on our
-    // current multifab
-    const Array4<Real>& phi = S_new.array(mfi);
+  //   const Box& box = mfi.validbox();
+  //   // The Array4 can be accessed, on CPU and GPU, through its indices, e.g. arr(i,j,k)
+  //   // This determines and Array4 of the initial data which exists on our
+  //   // current multifab
+  //   const Array4<Real>& phi = S_new.array(mfi);
 
-    // Populate MultiFab data
-    // The ParallelFor is a loop structure that works on CPU (as a regular loop)
-    // or on GPU (assigning things appropriately)
-    ParallelFor(box, [=] AMREX_GPU_DEVICE ( int i, int j, int k) noexcept
-		     {
+  //   // Populate MultiFab data
+  //   // The ParallelFor is a loop structure that works on CPU (as a regular loop)
+  //   // or on GPU (assigning things appropriately)
+  //   ParallelFor(box, [=] AMREX_GPU_DEVICE ( int i, int j, int k) noexcept
+	// 	     {
 
-		       Real r2 = 0;
-		       // AMREX_D_DECL will only use the entries up to
-		       // the current dimension
-		       const GpuArray<int, AMREX_SPACEDIM> idx{AMREX_D_DECL(i, j, k)};
+	// 	       Real r2 = 0;
+	// 	       // AMREX_D_DECL will only use the entries up to
+	// 	       // the current dimension
+	// 	       const GpuArray<int, AMREX_SPACEDIM> idx{AMREX_D_DECL(i, j, k)};
 		       		       
-		       for(unsigned int d = 0; d < AMREX_SPACEDIM; ++d)
-		       {
-			 Real posn = prob_lo[d] + (idx[d] + Real(0.5)) * dx[d];
-			 r2 += posn*posn;
-		       }
+	// 	       for(unsigned int d = 0; d < AMREX_SPACEDIM; ++d)
+	// 	       {
+	// 		 Real posn = prob_lo[d] + (idx[d] + Real(0.5)) * dx[d];
+	// 		 r2 += posn*posn;
+	// 	       }
 
-		       phi(i,j,k) = 1 + std::exp(-r2 / 0.01);
-		     });
-  }
-
+	// 	       phi(i,j,k) = 1 + std::exp(-r2 / 0.01);
+	// 	     });
+  //}
 
   if (verbose) {
     amrex::Print() << "Done initializing the level " << level
@@ -257,12 +293,12 @@ AmrLevelAdv::init (AmrLevel &old)
   // Create new grid data by fillpatching from old.
   //
   Real dt_new    = parent->dtLevel(level);
-  Real cur_time  = oldlev->state[Phi_Type].curTime();
-  Real prev_time = oldlev->state[Phi_Type].prevTime();
+  Real cur_time  = oldlev->state[cons_Type].curTime();
+  Real prev_time = oldlev->state[cons_Type].prevTime();
   Real dt_old    = cur_time - prev_time;
   setTimeLevel(cur_time,dt_old,dt_new);
 
-  MultiFab& S_new = get_new_data(Phi_Type);
+  MultiFab& S_new = get_new_data(cons_Type);
 
   const int zeroGhosts = 0;
   // FillPatch takes the data from the first argument (which contains
@@ -272,12 +308,12 @@ AmrLevelAdv::init (AmrLevel &old)
   // S_new: destination data
   // zeroGhosts: If this is non-zero, ghost zones could be filled too - not needed for init routines
   // cur_time: AMReX can attempt interpolation if a different time is specified - not recommended for advection eq.
-  // Phi_Type: Specify the type of data being set
+  // cons_Type: Specify the type of data being set
   // 0: This is the first data index that is to be copied
   // NUM_STATE: This is the number of states to be copied
-    FillPatch(old, S_new, zeroGhosts, cur_time, Phi_Type, 0, NUM_STATE);
+    FillPatch(old, S_new, zeroGhosts, cur_time, cons_Type, 0, NUM_STATE);
 
-  // Note: In this example above, the all states in Phi_Type (which is
+  // Note: In this example above, the all states in cons_Type (which is
   // only 1 to start with) are being copied.  However, the FillPatch
   // command could be used to create a velocity vector from a
   // primitive variable vector.  In this case, the `0' argument is
@@ -298,19 +334,19 @@ void
 AmrLevelAdv::init ()
 {
   Real dt        = parent->dtLevel(level);
-  Real cur_time  = getLevel(level-1).state[Phi_Type].curTime();
-  Real prev_time = getLevel(level-1).state[Phi_Type].prevTime();
+  Real cur_time  = getLevel(level-1).state[cons_Type].curTime();
+  Real prev_time = getLevel(level-1).state[cons_Type].prevTime();
 
   Real dt_old = (cur_time - prev_time)/(Real)parent->MaxRefRatio(level-1);
 
   setTimeLevel(cur_time,dt_old,dt);
-  MultiFab& S_new = get_new_data(Phi_Type);
+  MultiFab& S_new = get_new_data(cons_Type);
 
   const int zeroGhosts = 0;
   // See first init function for documentation
   // Only difference is that because the patch didn't previously exist, there is no
   // 'old' entry (instead the function will interpolate from the coarse level)
-  FillCoarsePatch(S_new, zeroGhosts, cur_time, Phi_Type, 0, NUM_STATE);
+  FillCoarsePatch(S_new, zeroGhosts, cur_time, cons_Type, 0, NUM_STATE);
 }
 
 /**
@@ -323,7 +359,7 @@ AmrLevelAdv::advance (Real time,
                       int  iteration,
                       int  /*ncycle*/)
 {
-  MultiFab& S_mm = get_new_data(Phi_Type);
+  MultiFab& S_mm = get_new_data(cons_Type);
 
   // Note that some useful commands exist - the maximum and minumum
   // values on the current level can be computed directly - here the
@@ -341,10 +377,10 @@ AmrLevelAdv::advance (Real time,
     state[k].swapTimeLevels(dt);
   }
 
-  MultiFab& S_new = get_new_data(Phi_Type);
+  MultiFab& S_new = get_new_data(cons_Type);
 
-  const Real prev_time = state[Phi_Type].prevTime();
-  const Real cur_time = state[Phi_Type].curTime();
+  const Real prev_time = state[cons_Type].prevTime();
+  const Real cur_time = state[cons_Type].curTime();
   const Real ctr_time = 0.5*(prev_time + cur_time);
 
   GpuArray<Real,BL_SPACEDIM> dx = geom.CellSizeArray();
@@ -390,15 +426,14 @@ AmrLevelAdv::advance (Real time,
   }
 
   // Advection velocity
-  const GpuArray<Real, AMREX_SPACEDIM> vel{AMREX_D_DECL(1.0, 1.0, 1.0)};
+  //const GpuArray<Real, AMREX_SPACEDIM> vel{AMREX_D_DECL(1.0, 1.0, 1.0)};
       
-  
   // State with ghost cells - this is used to compute fluxes and perform the update.
   MultiFab Sborder(grids, dmap, NUM_STATE, NUM_GROW);
   // We use FillPatcher to do fillpatch here if we can
   // This is similar to the FillPatch function documented in init(), but takes care
   // of boundary conditions too
-  FillPatcherFill(Sborder, 0, NUM_STATE, NUM_GROW, time, Phi_Type, 0);
+  FillPatcherFill(Sborder, 0, NUM_STATE, NUM_GROW, time, cons_Type, 0);
 
   for (int d = 0; d < amrex::SpaceDim ; d++)   
   {
@@ -415,29 +450,14 @@ AmrLevelAdv::advance (Real time,
       // Indexable arrays for the data, and the directional flux
       // Based on the vertex-centred definition of the flux array, the
       // data array runs from e.g. [0,N] and the flux array from [0,N+1]
-      const auto& arr = Sborder.array(mfi);
+      const auto& consArr = Sborder.array(mfi);
       const auto& fluxArr = fluxes[d].array(mfi);
-      const Real v = vel[d];
 
       ParallelFor(bx, [=] AMREX_GPU_DEVICE ( int i, int j, int k) noexcept
-      		      {
-      			// Conservative flux for the first-order
-      			// backward difference method
-      			fluxArr(i,j,k) = v * arr(i-iOffset, j-jOffset, k-kOffset);
-      		      });
-
-      // const Dim3 lo = lbound(bx);
-      // const Dim3 hi = ubound(bx);
-      // for(int k = lo.z; k <= hi.z+kOffset; k++)
-      // {
-      // 	for(int j = lo.y; j <= hi.y+jOffset; j++)
-      // 	{
-      // 	  for(int i = lo.x; i <= hi.x+iOffset; i++)
-      // 	  {
-      // 	    amrex::Print() << " (i,j,k) = (" << i << ", " << j << ", " << k << "), flux = " << fluxArr(i,j,k) << " vel = " << vel[d] << " arr = " << arr(i-iOffset, j-jOffset, k-kOffset) << " d = " << d << std::endl;
-      // 	  }
-      // 	}
-      // }
+      {
+        getHLLCFlux<d>(fluxArr, consArr, Gamma);
+      });
+    
     }
 
     // Now we have fluxes, we can update data
@@ -561,8 +581,8 @@ AmrLevelAdv::estTimeStep (Real)
   
   GpuArray<Real,BL_SPACEDIM> dx = geom.CellSizeArray();
   GpuArray<Real,BL_SPACEDIM> prob_lo = geom.ProbLoArray();
-  const Real cur_time = state[Phi_Type].curTime();
-  const MultiFab& S_new = get_new_data(Phi_Type);
+  const Real cur_time = state[cons_Type].curTime();
+  const MultiFab& S_new = get_new_data(cons_Type);
   
   // This should not really be hard coded
   const Real velMag = sqrt(Real(AMREX_SPACEDIM));
@@ -627,7 +647,7 @@ AmrLevelAdv::computeInitialDt (int                   finest_level,
   // Limit dt's by the value of stop_time.
   //
   const Real eps = 0.001*dt_0;
-  Real cur_time  = state[Phi_Type].curTime();
+  Real cur_time  = state[cons_Type].curTime();
   if (stop_time >= 0.0) {
     if ((cur_time + dt_0) > (stop_time - eps)) {
       dt_0 = stop_time - cur_time;
@@ -714,7 +734,7 @@ AmrLevelAdv::computeNewDt (int                   finest_level,
   // Limit dt's by the value of stop_time.
   //
   const Real eps = 0.001*dt_0;
-  Real cur_time  = state[Phi_Type].curTime();
+  Real cur_time  = state[cons_Type].curTime();
   if (stop_time >= 0.0) {
     if ((cur_time + dt_0) > (stop_time - eps)) {
       dt_0 = stop_time - cur_time;
@@ -813,7 +833,7 @@ AmrLevelAdv::errorEst (TagBoxArray& tags,
                        int          /*n_error_buf*/,
                        int          /*ngrow*/)
 {
-  MultiFab& S_new = get_new_data(Phi_Type);
+  MultiFab& S_new = get_new_data(cons_Type);
   
   // Properly fill patches and ghost cells for phi gradient check
   // (i.e. make sure there is at least one ghost cell defined)
@@ -822,9 +842,9 @@ AmrLevelAdv::errorEst (TagBoxArray& tags,
   if (level < max_phigrad_lev)
   {
     // Only do this if we actually compute errors based on gradient at this level
-    const Real cur_time = state[Phi_Type].curTime();
+    const Real cur_time = state[cons_Type].curTime();
     phitmp.define(S_new.boxArray(), S_new.DistributionMap(), NUM_STATE, 1);
-    FillPatch(*this, phitmp, oneGhost, cur_time, Phi_Type, 0, NUM_STATE);
+    FillPatch(*this, phitmp, oneGhost, cur_time, cons_Type, 0, NUM_STATE);
   }
   MultiFab const& phi = (level < max_phigrad_lev) ? phitmp : S_new;
   
@@ -933,7 +953,7 @@ AmrLevelAdv::reflux ()
   // are no flux registers on the coarse level, they start from the
   // first level.  But the coarse level to the (n-1)^th are the ones
   // that need refluxing, hence the `level+1'.  
-  getFluxReg(level+1).Reflux(get_new_data(Phi_Type),1.0,0,0,NUM_STATE,geom);
+  getFluxReg(level+1).Reflux(get_new_data(cons_Type),1.0,0,0,NUM_STATE,geom);
 
   if (verbose)
   {
@@ -955,7 +975,7 @@ AmrLevelAdv::avgDown ()
 {
   if (level == parent->finestLevel()) { return; }
   // Can select which variables averaging down will happen on - only one to choose from in this case!
-  avgDown(Phi_Type);
+  avgDown(cons_Type);
 }
 
 //

@@ -20,8 +20,8 @@
 // Problem-dependent struct. Defined under Exec directory.
 #include "Prob_Parm.H"
 
-enum StateType { Phi_Type = 0,
-                 NUM_STATE_TYPE };
+enum StateType {cons_Type = 0,
+                NUM_STATE_TYPE };
 
 /**
  * AmrLevel-derived class for hyperbolic conservation equations

@@ -1,5 +1,5 @@
 # This should point to the location of the amrex source code.
-AMREX_HOME = ../../../amrex
+AMREX_HOME = /Users/simeon/Desktop/physics_phd/code/bin/amrex_GNU
 
 USE_EB =FALSE
 PRECISION  = DOUBLE
