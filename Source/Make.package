@@ -1,2 +1,16 @@
-CEXE_headers += AmrLevelAdv.H System/Euler.H FluxMethods/HLLC.H
-CEXE_sources += AmrLevelAdv.cpp LevelBldAdv.cpp bc_nullfill.cpp Tagging_params.cpp main.cpp System/Euler.cpp FluxMethods/HLLC.cpp
+CEXE_headers += AmrLevelAdv.H 
+CEXE_sources += AmrLevelAdv.cpp LevelBldAdv.cpp bc_nullfill.cpp Tagging_params.cpp main.cpp 
+
+#Flux Methods
+CEXE_headers += FluxMethods/HLLC.H
+CEXE_sources += FluxMethods/HLLC.cpp
+
+#System
+CEXE_headers += System/Euler.H 
+CEXE_sources += System/Euler.cpp 
+
+#Src_K
+CEXE_headers += Src_K/Adv_K.H Src_K/flux_$(DIM)d_K.H Src_K/slope_K.H Src_K/tagging_K.H
+ 
+
+

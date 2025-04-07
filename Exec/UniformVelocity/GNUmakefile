@@ -17,7 +17,7 @@ AMREX_NO_PROBINIT = TRUE
 
 
 # Dimensionality is specified at compile time
-DIM        = 2
+DIM        = 1
 #DIM       = 3
 
 # Compiler can be specified here

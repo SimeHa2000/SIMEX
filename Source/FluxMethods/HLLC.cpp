@@ -1,26 +1,23 @@
 #include "HLLC.H"
-#include "Euler.H"
-#include "AmrLevelAdv.H"
-
 
 template <int dir>
-void getSEstimates(amrex::Real &speed_L, amrex::Real &speed_R, amrex::Real &Sstar,
-                   const amrex::Array4<const amrex::Real> &consv_values_L,
-                   const amrex::Array4<const amrex::Real> &consv_values_R,
-                   const amrex::Real Gamma, int i, int j, int k)
+void getSEstimatesPlus(amrex::Real &speed_L, amrex::Real &speed_R, amrex::Real &Sstar,
+                   const amrex::GpuArray<amrex::Real, AmrLevelAdv:: AmrLevelAdv::NUM_STATE> &consv_values_L,
+                   const amrex::GpuArray<amrex::Real, AmrLevelAdv:: AmrLevelAdv::NUM_STATE> &consv_values_R,
+                   const amrex::Real Gamma)
 {
-    const amrex::Real rhoL = consv_values_L(i, j, k, 0);
-    const amrex::Real rhoR = consv_values_R(i, j, k, 0);
+    const amrex::Real rhoL = consv_values_L[0];
+    const amrex::Real rhoR = consv_values_R[0];
 
-    auto primsL = ConsToPrim(consv_values_L, Gamma, i, j, k);
-    auto primsR = ConsToPrim(consv_values_R, Gamma, i, j, k);
+    auto primsL = ConsToPrim(consv_values_L, Gamma);
+    auto primsR = ConsToPrim(consv_values_R, Gamma);
 
     const amrex::Real cL = std::sqrt(Gamma * primsL[1 + AMREX_SPACEDIM] / rhoL);
     const amrex::Real cR = std::sqrt(Gamma * primsR[1 + AMREX_SPACEDIM] / rhoR);
 
-    const amrex::Real = uL = primL[1 + dir];
-    const amrex::Real = uR = primR[1 + dir];
-    
+    const amrex::Real uL = primsL[1 + dir];
+    const amrex::Real uR = primsR[1 + dir];
+
     amrex::Real Splus = amrex::max(std::abs(uL) + cL, std::abs(uR) + cR);
 
     speed_L = -Splus;
@@ -28,96 +25,170 @@ void getSEstimates(amrex::Real &speed_L, amrex::Real &speed_R, amrex::Real &Ssta
 
     AMREX_ASSERT((rhoL * (speed_L - uL) - rhoR * (speed_R - uR)) != 0);
 
-    Sstar = (pR - pL + rhoL * uL * (speed_L - uL) - rhoR * uR * (speed_R - uR)) /
-            (rhoL * (speed_L - uL) - rhoR * (speed_R - uR));
+    Sstar = (primsR[1+AMREX_SPACEDIM] - primsL[1+AMREX_SPACEDIM] + rhoL * uL * (speed_L - uL) - rhoR * uR * (speed_R - uR))
+            / (rhoL * (speed_L - uL) - rhoR * (speed_R - uR));
+
 }
 
 template <int dir>
-void getHLLCStarState(amrex::GpuArray<amrex::Real> &consHLLCStar,
-                      const amrex::Array4<const amrex::Real> &consv_values,
-                      const amrex::Real speed_dir, const amrex::Real Sstar, const amrex::Real Gamma, int i, int j, int k){
+void getSEstimatesToro(amrex::Real &speed_L, amrex::Real &speed_R, amrex::Real &Sstar,
+                   const amrex::GpuArray<amrex::Real, AmrLevelAdv:: AmrLevelAdv::NUM_STATE> &consv_values_L,
+                   const amrex::GpuArray<amrex::Real, AmrLevelAdv:: AmrLevelAdv::NUM_STATE> &consv_values_R,
+                   const amrex::Real Gamma)
+{
+    const amrex::Real rhoL = consv_values_L[0];
+    const amrex::Real rhoR = consv_values_R[0];
 
+    auto primsL = ConsToPrim(consv_values_L, Gamma);
+    auto primsR = ConsToPrim(consv_values_R, Gamma);
+
+    const amrex::Real cL = std::sqrt(Gamma * primsL[1 + AMREX_SPACEDIM] / rhoL);
+    const amrex::Real cR = std::sqrt(Gamma * primsR[1 + AMREX_SPACEDIM] / rhoR);
+
+    const amrex::Real uL = primsL[1 + dir];
+    const amrex::Real uR = primsR[1 + dir];
+
+    const amrex::Real pL = primsL[1 + AMREX_SPACEDIM];
+    const amrex::Real pR = primsR[1 + AMREX_SPACEDIM];
+
+    const amrex::Real z = (Gamma - 1) / (2 * Gamma);
+
+    const amrex::Real pStarEst = std::pow((cL + cR - 0.5*(Gamma - 1)*(uR - uL)) / (cL/std::pow(pL, z) + cR/std::pow(pR, z)),1.0/z);
     
-    const amrex::Real rhoK = consv_values(i, j, k, 0);
-    const amrex::Real EK = consv_values(i, j, k, 1 + ANREX_SPACEDIM);
-    
-    auto primsK = ConsToPrim(consv_values, Gamma, i, j, k);
+    const amrex::Real qL = (pStarEst > pL) ? std::sqrt(1 + (Gamma + 1)/(2*Gamma)*(pStarEst/pL - 1)) : 1;
+    const amrex::Real qR = (pStarEst > pR) ? std::sqrt(1 + (Gamma + 1)/(2*Gamma)*(pStarEst/pR - 1)) : 1;
+
+    speed_L = uL - cL * qL;
+    speed_R = uR + cR * qR;
+
+    if(fabs(rhoL * (speed_L - uL) - rhoR * (speed_R - uR)) < 1.e-16)
+    {
+        Sstar = 0.0;
+    }
+    else{
+        Sstar = (pR - pL + rhoL * uL * (speed_L - uL) - rhoR * uR * (speed_R - uR))
+                / (rhoL * (speed_L - uL) - rhoR * (speed_R - uR));
+    }
+
+}
+
+template <int dir>
+void getHLLCStarState(amrex::GpuArray<amrex::Real, AmrLevelAdv:: AmrLevelAdv::NUM_STATE>       &consHLLCStar,
+                      const amrex::GpuArray<amrex::Real, AmrLevelAdv:: AmrLevelAdv::NUM_STATE> &consv_values,
+                      const amrex::Real speed_dir, const amrex::Real Sstar,
+                      const amrex::Real Gamma)
+{
+
+    const amrex::Real rhoK = consv_values[0];
+    const amrex::Real EK   = consv_values[1 + AMREX_SPACEDIM];
+
+    auto primsK = ConsToPrim(consv_values, Gamma);
 
     const amrex::Real uK = primsK[1 + dir];
     const amrex::Real pK = primsK[1 + AMREX_SPACEDIM];
 
-    const amrex::Real pK = (Gamma - 1.0) * (EK - 0.5 * uK * uK * rho);
+    amrex::Real A = rhoK * (speed_dir - uK) / (speed_dir - Sstar);
 
-    amrex::Real A = rho * (speed_dir - uK) / (speed_dir - Sstar);
-    
-    consHLLCStar[0] = A;
-    consHLLCStar[1 + dir] = A * Sstar; 
-    consHLLCStar[1 + AMREX_SPACEDIM] = A * (E/rho + (Sstar - u) * (Sstar + p / (rho * (Sstar - uK)));
+    consHLLCStar[0]       = A;
+    consHLLCStar[1 + dir] = A * Sstar;
+
+    const amrex::Real denominator = rhoK * (Sstar - uK);
+
+    // if (fabs(Sstar - uK) < 1.e-10)
+    // {
+    //     consHLLCStar[1 + AMREX_SPACEDIM] = EK / rhoK;
+    // }
+    // else{
+        consHLLCStar[1 + AMREX_SPACEDIM]
+            = A * (EK / rhoK + (Sstar - uK) * (Sstar + pK / (rhoK * (speed_dir - uK))));
+    //}
 }
+
+template void getHLLCFlux_dim<0>(const amrex::Box &bx, const amrex::Array4<amrex::Real> &fluxArr,
+                                 const amrex::Array4<amrex::Real> &consArray, amrex::Real Gamma);
+template void getHLLCFlux_dim<1>(const amrex::Box &bx, const amrex::Array4<amrex::Real> &fluxArr,
+                                 const amrex::Array4<amrex::Real> &consArray, amrex::Real Gamma);
+template void getHLLCFlux_dim<2>(const amrex::Box &bx, const amrex::Array4<amrex::Real> &fluxArr,
+                                 const amrex::Array4<amrex::Real> &consArray, amrex::Real Gamma);
 
 
 template <int dir>
-void getHLLCFlux(box &bx, const amrex::Array4<amrex::Real> &fluxArr, 
-    amrex::Array4<amrex::Real>& consArray, Real Gamma){
+void getHLLCFlux_dim(const amrex::Box &bx, const amrex::Array4<amrex::Real> &fluxArr,
+                 const amrex::Array4<amrex::Real> &consArray, amrex::Real Gamma)
+{
 
     const int i_off = (dir == 0) ? 1 : 0;
     const int j_off = (dir == 1) ? 1 : 0;
     const int k_off = (dir == 2) ? 1 : 0;
 
+    const auto &flux_bx = surroundingNodes(bx, dir);
 
-    //Get the wave speed estimate (from Toro)
-    ParallelFor(bx, [=] AMREX_GPU_DEVICE(int i, int j, int k){
-        Real speed_L;
-        Real speed_R;
-        Real Sstar;
+    // Get the wave speed estimate (from Toro)
+    ParallelFor(
+        flux_bx,
+        [=] AMREX_GPU_DEVICE(int i, int j, int k)
+        {
+            amrex::Real speed_L;
+            amrex::Real speed_R;
+            amrex::Real Sstar;
 
-        getSEstimates(speed_L, speed_R, Sstar, consState_L, consState_R, Gamma, i, j, k);
+            amrex::GpuArray<amrex::Real,  AmrLevelAdv::NUM_STATE> consState_L, consState_R;
 
-        //Get the fluxes
-        if(0 <= speed_L){
-            const auto eulerFluxL = getEulerFlux(consState_L, Gamma, i - i_off, j - j_off, k - k_off);
-
-            for(int n=0; n< NUM_STATE; ++n){
-                fluxArr(i, j, k, n) = eulerFluxL[n];
+            for (int n = 0; n <  AmrLevelAdv::NUM_STATE; ++n)
+            {
+                consState_L[n] = consArray(i - i_off, j - j_off, k - k_off, n);
+                consState_R[n] = consArray(i, j, k, n);
             }
-        }
 
-        else if (speed_L <= 0 && 0 <= Sstar){
-            const auto eulerFluxL = getEulerFlux(consState_L, Gamma, i - i_off, j - j_off, k - k_off);
-            amrex::GpuArray<amrex::Real, NUM_COMP> consHLLCStarL;
-            
-            getHLLCStarState(consHLLCStarL, consState_L, speed_L, Sstar, Gamma, i - i_off, j - j_off, k - k_off);
-            
-            for(int n=0; n< NUM_STATE; ++n){
-                fluxArr(i, j, k, n) = eulerFluxL[n] + speed_L * (consHLLCStarL[n] - consState_L(i - i_off, j - j_off, k - k_off, n));
+            getSEstimatesPlus<dir>(speed_L, speed_R, Sstar, consState_L, consState_R, Gamma);
+
+            // Get the fluxes
+            if (0 <= speed_L)
+            {
+                const auto eulerFluxL = getEulerFlux<dir>(consState_L, Gamma);
+
+                for (int n = 0; n <  AmrLevelAdv::NUM_STATE; ++n)
+                {
+                    fluxArr(i, j, k, n) = eulerFluxL[n];
+                }
             }
-        }
 
-        else if (speed_interm <= 0 && 0 <= speed_R){
-            const auto eulerFluxR = getEulerFlux(consState_R, Gamma, i, j, k);
-            amrex::GpuArray<amrex::Real, NUM_COMP> consHLLCStarR;
-            
-            getHLLCStarState(consHLLCStarR, consState_R, speed_R, Sstar, Gamma, i, j, k);
-            
-            for(int n=0; n< NUM_STATE; ++n){
-                fluxArr(i, j, k, n) = eulerFluxR[n] + speed_R * (consHLLCStarR[n] - consState_R(i, j, k, n));
+            else if (speed_L < 0 && 0 <= Sstar)
+            {
+                const auto eulerFluxL = getEulerFlux<dir>(consState_L, Gamma);
+
+                amrex::GpuArray<amrex::Real,  AmrLevelAdv::NUM_STATE> consHLLCStarL;
+                getHLLCStarState<dir>(consHLLCStarL, consState_L, speed_L, Sstar, Gamma);
+
+                for (int n = 0; n <  AmrLevelAdv::NUM_STATE; ++n)
+                {
+                    fluxArr(i, j, k, n)
+                        = eulerFluxL[n] + speed_L * (consHLLCStarL[n] - consState_L[n]);
+                }
             }
-        }
 
-        else if (0 >= speed_R){
-            const auto eulerFluxR = getEulerFlux(consState_R, Gamma, i, j, k);
-            
-            for(int n=0; n< NUM_STATE; ++n){
-                fluxArr(i, j, k, n) = eulerFluxR[n];
+            else if (Sstar < 0 && 0 <= speed_R)
+            {
+                const auto eulerFluxR = getEulerFlux<dir>(consState_R, Gamma);
+
+                amrex::GpuArray<amrex::Real,  AmrLevelAdv::NUM_STATE> consHLLCStarR;
+                getHLLCStarState<dir>(consHLLCStarR, consState_R, speed_R, Sstar, Gamma);
+
+                for (int n = 0; n <  AmrLevelAdv::NUM_STATE; ++n)
+                {
+                    fluxArr(i, j, k, n)
+                        = eulerFluxR[n] + speed_R * (consHLLCStarR[n] - consState_R[n]);
+                }
             }
-        }
 
-        else{
-            AMREX_ASSERT(false);
-        }
+            else if (0 >= speed_R)
+            {
+                const auto eulerFluxR = getEulerFlux<dir>(consState_R, Gamma);
 
-        }
-    );
-    
-
+                for (int n = 0; n <  AmrLevelAdv::NUM_STATE; ++n)
+                {
+                    fluxArr(i, j, k, n) = eulerFluxR[n];
+                }
+            }
+        });
 }

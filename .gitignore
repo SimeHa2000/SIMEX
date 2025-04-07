@@ -1,0 +1,12 @@
+build*
+compile_commands.json
+.cache
+outputs
+__pycache__
+*.out
+Exec/GreshoVortex/runscripts-csd3/*/slurm_submit*
+machine.file*
+Exec/IsentropicVortex/inputs
+Exec/IsentropicVortex/inputs_stat
+__*
+.vscode

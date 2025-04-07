@@ -4,6 +4,10 @@ AMREX_HOME = /Users/simeon/Desktop/physics_phd/code/bin/amrex_GNU
 USE_EB =FALSE
 PRECISION  = DOUBLE
 PROFILE    = FALSE
+PROB_SRC := . 
+
+INCLUDE_LOCATIONS += $(Blocs) $(PROB_SRC)
+VPATH_LOCATIONS   += $(Blocs) $(PROB_SRC)
 
 # Debug mode compiles without optimisation, so a debugger returns
 # accurate line information, without optimising out variables.

@@ -2,15 +2,60 @@
 #define HLLC_H_
 
 #include "AmrLevelAdv.H"
-#include "System/Euler/Euler.H"
-#include "Exceptions.H"
+#include "System/Euler.H"
 #include <AMReX_Array4.H>
 #include <AMReX_Box.H>
-#include <AMReX_Extension.H>
-#include <AMReX_GpuQualifiers.H>
 
 
 
+template <int dir>
+void getSEstimates(amrex::Real &speed_L, amrex::Real &speed_R, amrex::Real &Sstar,
+                   const amrex::GpuArray<amrex::Real, AmrLevelAdv::NUM_STATE> &consv_values_L,
+                   const amrex::GpuArray<amrex::Real, AmrLevelAdv::NUM_STATE> &consv_values_R,
+                   const amrex::Real                   Gamma);
 
+template <int dir>
+void getSEstimatesToro(amrex::Real &speed_L, amrex::Real &speed_R, amrex::Real &Sstar,
+                    const amrex::GpuArray<amrex::Real, AmrLevelAdv:: AmrLevelAdv::NUM_STATE> &consv_values_L,
+                    const amrex::GpuArray<amrex::Real, AmrLevelAdv:: AmrLevelAdv::NUM_STATE> &consv_values_R,
+                    const amrex::Real Gamma);
+
+template <int dir>
+void getHLLCStarState(amrex::GpuArray<amrex::Real, AmrLevelAdv::NUM_STATE>       &consHLLCStar,
+                      const amrex::GpuArray<amrex::Real, AmrLevelAdv::NUM_STATE> &consv_values,
+                      const amrex::Real speed_dir, const amrex::Real Sstar,
+                      const amrex::Real Gamma);
+
+
+template <int dir>
+void getHLLCFlux_dim(const amrex::Box &bx, const amrex::Array4<amrex::Real> &fluxArr,
+                                    const amrex::Array4<amrex::Real> &consArray,
+                                    amrex::Real                 Gamma);
+
+
+AMREX_FORCE_INLINE
+void getHLLCFlux(const amrex::Box &bx, const amrex::Array4<amrex::Real> &fluxArr,
+                 const amrex::Array4<amrex::Real> &consArray, amrex::Real Gamma, int dir)
+{
+
+    if (dir == 0)
+    {
+        getHLLCFlux_dim<0>(bx, fluxArr, consArray, Gamma);
+    }
+
+#if AMREX_SPACEDIM >= 2
+    else if (dir == 1)
+    {
+        getHLLCFlux<1>(bx, fluxArr, consArray, Gamma);
+    }
+#endif
+
+#if AMREX_SPACEDIM == 3
+    else
+    {
+        getHLLCFlux<2>(bx, fluxArr, consArray, Gamma);
+    }
+#endif
+}
 
 #endif

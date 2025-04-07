@@ -5,6 +5,9 @@
 #include <AMReX_FluxRegister.H>
 #include <AMReX_FArrayBox.H>
 #include <AMReX_PhysBCFunct.H>
+#include <AMReX_FillPatchUtil.H>
+#include <AMReX_BCUtil.H>
+
 
 #ifdef AMREX_PARTICLES
 #include <AMReX_AmrParticles.H>
@@ -177,7 +180,13 @@ public:
     static amrex::AmrTracerParticleContainer* theTracerPC () { return TracerPC.get(); }
 #endif
 
-    static int  NUM_STATE;
+    #if (AMREX_SPACEDIM == 1)
+    static constexpr int NUM_STATE = 3;
+    #elif (AMREX_SPACEDIM == 2)
+    static constexpr int NUM_STATE = 4;
+    #elif (AMREX_SPACEDIM == 3)
+    static constexpr int NUM_STATE = 5;
+    #endif
     static int  NUM_GROW;
 
     // ProbParm class instances
@@ -244,6 +253,7 @@ protected:
     static int          verbose;
     static amrex::Real  cfl;
     static int          do_reflux;
+    static amrex::Real  Gamma;
 
 #ifdef AMREX_PARTICLES
     void init_particles ();

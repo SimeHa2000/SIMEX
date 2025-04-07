@@ -4,9 +4,10 @@
 #include <AMReX_GpuMemory.H>
 
 #include "AmrLevelAdv.H"
-#include "tagging_K.H"
-//#include "Prob.H"
-//#include "Kernels.H"
+#include "Src_K/tagging_K.H"
+#include "System/Euler.H"
+#include "FluxMethods/HLLC.H"
+#include "Prob.H"
 
 
 using namespace amrex;
@@ -15,8 +16,9 @@ int      AmrLevelAdv::verbose         = 0;
 Real     AmrLevelAdv::cfl             = 0.9;  // Default value - can be overwritten in settings file
 int      AmrLevelAdv::do_reflux       = 1;
 
-int      AmrLevelAdv::NUM_STATE       = 0;  // One variable in the state
-int      AmrLevelAdv::NUM_GROW        = 2;  // number of ghost cells
+Real      AmrLevelAdv::Gamma       = 1.4;  // Default value - can be overwritten in settings file
+
+int      AmrLevelAdv::NUM_GROW        = 1;  // number of ghost cells
 
 // Mechanism for getting code to work on GPU
 ProbParm* AmrLevelAdv::h_prob_parm = nullptr;
@@ -142,9 +144,10 @@ AmrLevelAdv::variableSetUp ()
   //locations
   int lo_bc[BL_SPACEDIM];
   int hi_bc[BL_SPACEDIM];
+
   // AMReX has pre-set BCs, including periodic (int_dir) and transmissive (foextrap)
   for (int i = 0; i < BL_SPACEDIM; ++i) {
-    lo_bc[i] = hi_bc[i] = BCType::int_dir;   // periodic boundaries
+    lo_bc[i] = hi_bc[i] = BCType::foextrap;   // transmissive boundaries
   }
 
   // Object for storing all the boundary conditions
@@ -174,10 +177,9 @@ AmrLevelAdv::variableSetUp ()
       bndryfunc);
   desc_lst.setComponent(cons_Type, 2, "E", bc,
       bndryfunc);
-  AmrLevelAdv::NUM_STATE = 3;
   #endif
 
-  #elif (AMREX_SPACEDIM == 2)
+  #if (AMREX_SPACEDIM == 2)
   desc_lst.setComponent(cons_Type, 0, "rho", bc,
 			bndryfunc);
   desc_lst.setComponent(cons_Type, 1, "momX", bc,
@@ -186,10 +188,9 @@ AmrLevelAdv::variableSetUp ()
       bndryfunc);
   desc_lst.setComponent(cons_Type, 3, "E", bc,
       bndryfunc);
-  AmrLevelAdv::NUM_STATE = 4;
   #endif
 
-  #elif (AMREX_SPACEDIM == 3)
+  #if (AMREX_SPACEDIM == 3)
   desc_lst.setComponent(cons_Type, 0, "rho", bc,
 			bndryfunc);
   desc_lst.setComponent(cons_Type, 1, "momX", bc,
@@ -200,7 +201,6 @@ AmrLevelAdv::variableSetUp ()
       bndryfunc);
   desc_lst.setComponent(cons_Type, 4, "E", bc,
       bndryfunc);
-  AmrLevelAdv::NUM_STATE = 5;
   #endif
 }
 
@@ -236,11 +236,14 @@ AmrLevelAdv::initData ()
   // ... and ProbLoArray - the physical coordinates of the start of the domain
   const GpuArray<Real, AMREX_SPACEDIM> prob_lo = geom.ProbLoArray();
 
+  ParmParse pp("prob");
+  pp.query("adiabatic", Gamma);
+
   // Create a local multifab which can store the initial data, and set
   // it as the global 'new_data' (i.e. data at the current time level)
   MultiFab& S_new = get_new_data(cons_Type);
 
-  initdata(S_new, geom);
+  initdata(S_new, geom, Gamma);
   AMREX_ASSERT(!S_new.contains_nan());
 
   // // Loop over all the multifabs (patches) at this level
@@ -410,15 +413,15 @@ AmrLevelAdv::advance (Real time,
   }
 
   // Set up a dimensional multifab that will contain the fluxes
-  MultiFab fluxes[BL_SPACEDIM];
-
+  //MultiFab fluxes[BL_SPACEDIM];
+  Array<MultiFab, AMREX_SPACEDIM> fluxes;
   // Define the appropriate size for the flux MultiFab.
   // Fluxes are defined at cell faces - this is taken care of by the
   // surroundingNodes(j) command, ensuring the size of the flux
   // storage is increased by 1 cell in the direction of the flux.
   // This is only needed if refluxing is happening, otherwise fluxes
   // don't need to be stored, just used
-  for (int j = 0; j < BL_SPACEDIM; j++)
+  for (int j = 0; j < AMREX_SPACEDIM; j++)
   {
     BoxArray ba = S_new.boxArray();
     ba.surroundingNodes(j);
@@ -430,6 +433,7 @@ AmrLevelAdv::advance (Real time,
       
   // State with ghost cells - this is used to compute fluxes and perform the update.
   MultiFab Sborder(grids, dmap, NUM_STATE, NUM_GROW);
+  const int   ncomp     = Sborder.nComp();
   // We use FillPatcher to do fillpatch here if we can
   // This is similar to the FillPatch function documented in init(), but takes care
   // of boundary conditions too
@@ -443,9 +447,13 @@ AmrLevelAdv::advance (Real time,
     const int kOffset = ( d == 2 ? 1 : 0);
 
     // Loop over all the patches at this level
-    for (MFIter mfi(fluxes[d], true); mfi.isValid(); ++mfi)
+    for (MFIter mfi(Sborder); mfi.isValid(); ++mfi)
     {
-      const Box& bx = mfi.tilebox();
+  
+      const Box& bxNodal = mfi.nodaltilebox(); //this extends the edges 
+      //const Box& bxNodal = mfi.tilebox().growHi(d,1);
+      //const Box& bxGrow = mfi.tilebox().growLo(d,NUM_GROW);
+      //const Box& bx = mfi.tilebox();
 
       // Indexable arrays for the data, and the directional flux
       // Based on the vertex-centred definition of the flux array, the
@@ -453,18 +461,15 @@ AmrLevelAdv::advance (Real time,
       const auto& consArr = Sborder.array(mfi);
       const auto& fluxArr = fluxes[d].array(mfi);
 
-      ParallelFor(bx, [=] AMREX_GPU_DEVICE ( int i, int j, int k) noexcept
-      {
-        getHLLCFlux<d>(fluxArr, consArr, Gamma);
-      });
-    
+      getHLLCFlux(bxNodal, fluxArr, consArr, Gamma, d);
+      
     }
 
     // Now we have fluxes, we can update data
     for (MFIter mfi(Sborder); mfi.isValid(); ++mfi)
     {
       const Box& bx = mfi.tilebox();
-
+    
       // Indexable arrays for the data, and the directional flux
       // Based on the vertex-centred definition of the flux array, the
       // data array runs from e.g. [0,N] and the flux array from [0,N+1]
@@ -473,29 +478,20 @@ AmrLevelAdv::advance (Real time,
 
       // const Dim3 lo = lbound(bx);
       // const Dim3 hi = ubound(bx);
-      // for(int k = lo.z; k <= hi.z; k++)
-      // {
-      // 	for(int j = lo.y; j <= hi.y; j++)
-      // 	{
-      // 	  for(int i = lo.x; i <= hi.x; i++)
-      // 	  {
-      // 	    amrex::Print() << " (i,j,k) = (" << i << ", " << j << ", " << k << "), flux = " << fluxArr(i,j,k) << " vel = " << vel[d] << " arr = " << arr(i-iOffset, j-jOffset, k-kOffset) << " d = " << d << std::endl;
-      // 	  }
-      // 	}
-      // }
-      
-      // exit(0);
-      ParallelFor(bx, [=] AMREX_GPU_DEVICE ( int i, int j, int k) noexcept
-      		      {
-			// Conservative update formula
-			arr(i,j,k) = arr(i,j,k)
-			  - (dt / dx[d]) * (fluxArr(i+iOffset, j+jOffset, k+kOffset)
-					    - fluxArr(i,j,k));
-		      });
 
+      ParallelFor(bx, ncomp, [=] AMREX_GPU_DEVICE (int i, int j, int k, int n) noexcept
+      {
+        //Print() << "index: " << i << " in variable "<< n << " " <<arr(i,j,k,n) << " " << fluxArr(i,j,k,n) << std::endl;
+			  // Conservative update formula
+			  arr(i,j,k,n) = arr(i,j,k,n) - (dt / dx[d]) * (fluxArr(i+iOffset, j+jOffset, k+kOffset, n) - fluxArr(i,j,k,n));
+		  });
     }
+
     // We need to compute boundary conditions again after each update
     Sborder.FillBoundary(geom.periodicity());
+
+    auto bc = get_state_data(cons_Type).descriptor()->getBCs();
+    amrex::FillDomainBoundary(Sborder, geom, bc);
 
     // The fluxes now need scaling for the reflux command.
     // This scaling is by the size of the boundary through which the flux passes, e.g. the x-flux needs scaling by the dy, dz and dt
@@ -584,13 +580,12 @@ AmrLevelAdv::estTimeStep (Real)
   const Real cur_time = state[cons_Type].curTime();
   const MultiFab& S_new = get_new_data(cons_Type);
   
-  // This should not really be hard coded
-  const Real velMag = sqrt(Real(AMREX_SPACEDIM));
-  for(unsigned int d = 0; d < amrex::SpaceDim; ++d)
-  {
-    dt_est = std::min(dt_est, dx[d]/velMag);
+  // get the maximum velocity of the system
+  Real maxVel = getMaxWaveSpeed(S_new, Gamma);
+  
+  for (int d = 0; d < AMREX_SPACEDIM; d++) {
+    dt_est = std::min(dt_est, dx[d] / maxVel);
   }
-
 
   // Ensure that we really do have the minimum across all processors
     ParallelDescriptor::ReduceRealMin(dt_est);
@@ -925,9 +920,9 @@ AmrLevelAdv::read_params ()
 
   // This tutorial code only supports periodic boundaries.
   // The periodicity is read from the settings file in AMReX source code, but can be accessed here
-  if (! gg->isAllPeriodic()) {
-    amrex::Abort("Please set geom.is_periodic = 1 1 1");
-  }
+  // if (! gg->isAllPeriodic()) {
+  //   amrex::Abort("Please set geom.is_periodic = 1 1 1");
+  // }
 
   // Read tagging parameters from tagging block in the input file.
   // See Src_nd/Tagging_params.cpp for the function implementation.
