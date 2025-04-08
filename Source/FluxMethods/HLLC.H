@@ -46,14 +46,14 @@ void getHLLCFlux(const amrex::Box &bx, const amrex::Array4<amrex::Real> &fluxArr
 #if AMREX_SPACEDIM >= 2
     else if (dir == 1)
     {
-        getHLLCFlux<1>(bx, fluxArr, consArray, Gamma);
+        getHLLCFlux_dim<1>(bx, fluxArr, consArray, Gamma);
     }
 #endif
 
 #if AMREX_SPACEDIM == 3
     else
     {
-        getHLLCFlux<2>(bx, fluxArr, consArray, Gamma);
+        getHLLCFlux_dim<2>(bx, fluxArr, consArray, Gamma);
     }
 #endif
 }

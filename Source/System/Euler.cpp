@@ -34,13 +34,15 @@ ConsToPrim(const amrex::GpuArray<amrex::Real, AmrLevelAdv::NUM_STATE> &cons, amr
     // density
     prims[0] = cons[0];
 
-    AMREX_D_TERM(prims[1] = cons[1] / cons[0];, prims[2] = cons[2] / cons[0];
-                 , prims[3]                              = cons[3] / cons[0];)
+    AMREX_D_TERM(prims[1] = cons[1] / cons[0];, 
+                 prims[2] = cons[2] / cons[0];, 
+                 prims[3] = cons[3] / cons[0];)
 
     // get u square
     amrex::Real uSquared
         = AMREX_D_TERM(prims[1] * prims[1], +prims[2] * prims[2], +prims[3] * prims[3]);
     // pressure
+
     prims[1 + AMREX_SPACEDIM]
         = (Gamma - 1) * (cons[1 + AMREX_SPACEDIM] - 0.5 * cons[0] * fabs(uSquared));
 
@@ -57,9 +59,9 @@ primsToCons(const amrex::GpuArray<amrex::Real, AmrLevelAdv::NUM_STATE> &prims, a
     cons[0] = prims[0];
 
     AMREX_D_TERM(
-        cons[1] = prims[0] * prims[1],
-        cons[2] = prims[0] * prims[2],
-        cons[3] = prims[0] * prims[3]
+        cons[1] = prims[0] * prims[1];,
+        cons[2] = prims[0] * prims[2];,
+        cons[3] = prims[0] * prims[3];
     );
 
     // get u square
@@ -98,9 +100,11 @@ amrex::GpuArray<amrex::Real,  AmrLevelAdv::NUM_STATE> getEulerFlux(amrex::GpuArr
 
     flux[0] = mom;
 
-    AMREX_D_TERM(flux[1] = mom * mom / rho + p, 
-                 flux[2] = mom * mom / rho + p,
-                 flux[3] = mom * mom / rho + p);
+    AMREX_D_TERM(flux[1] = cons[1] * cons[1 + dir] / rho;, 
+                 flux[2] = cons[2] * cons[1 + dir] / rho;,
+                 flux[3] = cons[3] * cons[1 + dir] / rho;);
+
+    flux[1 + dir] += p;
 
     flux[1 + AMREX_SPACEDIM] = (E + p) * mom / rho;
 
@@ -117,12 +121,11 @@ amrex::Real getMaxWaveSpeed(const amrex::MultiFab &S_new, const amrex::Real Gamm
 
         const amrex::Box  &bx      = mfi.tilebox();
         const auto &consArr = S_new.array(mfi);
-        // Real Gamma = 1.4;
 
         const auto lo = lbound(bx);
         const auto hi = ubound(bx);
 
-        ParallelFor( bx,[=, &velMax] AMREX_GPU_DEVICE(int i, int j, int k) noexcept
+        ParallelFor( bx,[=, &velMax, &wave_speed] AMREX_GPU_DEVICE(int i, int j, int k) noexcept
             {
                 amrex::GpuArray<amrex::Real,  AmrLevelAdv::NUM_STATE> prims
                     = ConsToPrim(consArr, Gamma, i, j, k);
@@ -130,10 +133,10 @@ amrex::Real getMaxWaveSpeed(const amrex::MultiFab &S_new, const amrex::Real Gamm
                 amrex::Real soundSpeed
                     = std::sqrt(Gamma * prims[1 + AMREX_SPACEDIM] / consArr(i, j, k, 0));
 
-                amrex::Real vMag = std::sqrt(AMREX_D_TERM(
-                    prims[1] * prims[1], +prims[2] * prims[2], +prims[3] * prims[3]));
+                amrex::Real vMag = AMREX_D_TERM(
+                    prims[1] * prims[1], +prims[2] * prims[2], +prims[3] * prims[3]);
 
-                amrex::Real wave_speed = soundSpeed + vMag; // std::max(fabs(vx), fabs(vy));
+                wave_speed = soundSpeed + std::sqrt(vMag); // std::max(fabs(vx), fabs(vy));
 
                 if (wave_speed > velMax)
                 {

@@ -1,0 +1,22 @@
+ 0: amrex::BLBackTrace::print_backtrace_info(__sFILE*) (in main2d.gnu.DEBUG.MPI.ex) (AMReX_BLBackTrace.cpp:203)
+
+ 1: amrex::BLBackTrace::handler(int) (in main2d.gnu.DEBUG.MPI.ex) (AMReX_BLBackTrace.cpp:99)
+
+ 2: _sigtramp (in libsystem_platform.dylib) + 29
+
+ 4: amrex::MultiFab::Copy(amrex::MultiFab&, amrex::MultiFab const&, int, int, int, int) (in main2d.gnu.DEBUG.MPI.ex) (AMReX_MultiFab.cpp:197)
+
+ 5: amrex::AmrLevel::FillPatch(amrex::AmrLevel&, amrex::MultiFab&, int, double, int, int, int, int) (in main2d.gnu.DEBUG.MPI.ex) (AMReX_AmrLevel.cpp:2201)
+
+ 6: amrex::AmrLevel::FillPatcherFill(amrex::MultiFab&, int, int, int, double, int, int) (in main2d.gnu.DEBUG.MPI.ex) (AMReX_AmrLevel.cpp:2136)
+
+ 7: AmrLevelAdv::advance(double, double, int, int) (in main2d.gnu.DEBUG.MPI.ex) (AmrLevelAdv.cpp:438)
+
+ 8: amrex::Amr::timeStep(int, double, int, int, double) (in main2d.gnu.DEBUG.MPI.ex) (AMReX_Amr.cpp:2024)
+
+ 9: amrex::Amr::coarseTimeStep(double) (in main2d.gnu.DEBUG.MPI.ex) (AMReX_Amr.cpp:2132)
+
+10: main (in main2d.gnu.DEBUG.MPI.ex) (main.cpp:60)
+
+11: start (in dyld) + 1909
+

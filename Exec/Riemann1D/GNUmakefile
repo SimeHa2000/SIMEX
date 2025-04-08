@@ -19,7 +19,6 @@ DEBUG      = TRUE
 # Make sure AMReX doesn't complain about there being no probin file
 AMREX_NO_PROBINIT = TRUE
 
-
 # Dimensionality is specified at compile time
 DIM        = 1
 #DIM       = 3

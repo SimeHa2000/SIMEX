@@ -2,6 +2,7 @@ build*
 compile_commands.json
 .cache
 outputs
+output
 __pycache__
 *.out
 Exec/GreshoVortex/runscripts-csd3/*/slurm_submit*

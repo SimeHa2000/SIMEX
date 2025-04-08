@@ -386,8 +386,8 @@ AmrLevelAdv::advance (Real time,
   const Real cur_time = state[cons_Type].curTime();
   const Real ctr_time = 0.5*(prev_time + cur_time);
 
-  GpuArray<Real,BL_SPACEDIM> dx = geom.CellSizeArray();
-  GpuArray<Real,BL_SPACEDIM> prob_lo = geom.ProbLoArray();
+  GpuArray<Real,AMREX_SPACEDIM> dx = geom.CellSizeArray();
+  GpuArray<Real,AMREX_SPACEDIM> prob_lo = geom.ProbLoArray();
 
   //
   // Get pointers to Flux registers, or set pointer to zero if not there.
@@ -428,9 +428,7 @@ AmrLevelAdv::advance (Real time,
     fluxes[j].define(ba, dmap, NUM_STATE, 0);
   }
 
-  // Advection velocity
-  //const GpuArray<Real, AMREX_SPACEDIM> vel{AMREX_D_DECL(1.0, 1.0, 1.0)};
-      
+ 
   // State with ghost cells - this is used to compute fluxes and perform the update.
   MultiFab Sborder(grids, dmap, NUM_STATE, NUM_GROW);
   const int   ncomp     = Sborder.nComp();
@@ -450,7 +448,7 @@ AmrLevelAdv::advance (Real time,
     for (MFIter mfi(Sborder); mfi.isValid(); ++mfi)
     {
   
-      const Box& bxNodal = mfi.nodaltilebox(); //this extends the edges 
+      const Box& bxNodal = mfi.nodaltilebox(d); //this extends the edges 
       //const Box& bxNodal = mfi.tilebox().growHi(d,1);
       //const Box& bxGrow = mfi.tilebox().growLo(d,NUM_GROW);
       //const Box& bx = mfi.tilebox();
@@ -462,7 +460,8 @@ AmrLevelAdv::advance (Real time,
       const auto& fluxArr = fluxes[d].array(mfi);
 
       getHLLCFlux(bxNodal, fluxArr, consArr, Gamma, d);
-      
+
+      //amrex::Print() << "momY flux  in dir " << d << " = " << fluxArr(7, 0, 0, 2) << std::endl;
     }
 
     // Now we have fluxes, we can update data
@@ -481,9 +480,15 @@ AmrLevelAdv::advance (Real time,
 
       ParallelFor(bx, ncomp, [=] AMREX_GPU_DEVICE (int i, int j, int k, int n) noexcept
       {
-        //Print() << "index: " << i << " in variable "<< n << " " <<arr(i,j,k,n) << " " << fluxArr(i,j,k,n) << std::endl;
 			  // Conservative update formula
 			  arr(i,j,k,n) = arr(i,j,k,n) - (dt / dx[d]) * (fluxArr(i+iOffset, j+jOffset, k+kOffset, n) - fluxArr(i,j,k,n));
+        if(i == 7 && n ==2)
+        {
+          // amrex::Print() << "i = " << i << ", j = " << j << ", k = " << k << ", n = " << n << std::endl;
+          // amrex::Print() << "arr(i,j,k,n) = " << arr(i,j,k,n) << std::endl;
+          // amrex::Print() << "momY update = " << fluxArr(i+iOffset, j+jOffset, k+kOffset, 2) - fluxArr(i,j,k,2) << std::endl;
+          // amrex::Print() << "momY value = " << arr(i,j,k,2) << std::endl;
+        }
 		  });
     }
 
