@@ -1,6 +1,6 @@
 # ------------------  INPUTS TO MAIN PROGRAM  -------------------
-max_step = 100000 
-stop_time = 0.25
+max_step = 20000
+stop_time = 0.1
 Gamma = 1.4
 
 # PROBLEM SIZE & GEOMETRY
@@ -8,7 +8,7 @@ geometry.is_periodic =  0  0  0
 geometry.coord_sys   =  0       # 0 => cart
 geometry.prob_lo     =  0.0  0.0  0.0 
 geometry.prob_hi     =  1.0  1.0  1.0
-amr.n_cell           =  400   400   400
+amr.n_cell           =  32   32   32
 
 # TIME STEP CONTROL
 adv.cfl            = 0.8     # cfl number for hyperbolic system
@@ -34,7 +34,13 @@ amr.check_int               = 10    # number of timesteps between checkpoints
 amr.plot_files_output = 1      # 0 will disable plot files
 #amr.plot_file         = plt    # root name of plot file
 #amr.plot_int          = 1     # number of timesteps between plot files
-amr.plot_file = output/test1/test1_200cells_plt
+amr.plot_file = output/test1/test1_IMEX_plt
+
+
+# Numerical method 
+num.method = IMEX
+
+imex.dt_acoustic_end = 0.01
 
 # Riemann Problem initial conditions 
 init.rhoL = 1.0
