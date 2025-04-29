@@ -88,7 +88,6 @@ template amrex::GpuArray<amrex::Real, AmrLevelAdv::NUM_STATE> getEulerFlux<2>(
 template <int dir>
 amrex::GpuArray<amrex::Real,  AmrLevelAdv::NUM_STATE> getEulerFlux(amrex::GpuArray<amrex::Real, AmrLevelAdv::NUM_STATE> &cons, amrex::Real Gamma)
 {
-
     amrex::GpuArray<amrex::Real,  AmrLevelAdv::NUM_STATE> flux;
 
     const amrex::Real rho = cons[0];
@@ -136,7 +135,44 @@ amrex::Real getMaxWaveSpeed(const amrex::MultiFab &S_new, const amrex::Real Gamm
                 amrex::Real vMag = AMREX_D_TERM(
                     prims[1] * prims[1], +prims[2] * prims[2], +prims[3] * prims[3]);
 
-                wave_speed = soundSpeed + std::sqrt(vMag); // std::max(fabs(vx), fabs(vy));
+                wave_speed = soundSpeed + std::fabs(std::sqrt(vMag)); 
+
+                if (wave_speed > velMax)
+                {
+                    velMax = wave_speed;
+                }
+
+
+            });
+    }
+    return velMax;
+}
+
+
+amrex::Real getMaxIMEXSpeed(const amrex::MultiFab &S_new, const amrex::Real Gamma)
+{
+    amrex::Real velMax     = 0.0;
+    amrex::Real wave_speed = 0.0;
+
+    for (amrex::MFIter mfi(S_new, true); mfi.isValid(); ++mfi)
+    {
+
+        const amrex::Box  &bx      = mfi.tilebox();
+        const auto &consArr = S_new.array(mfi);
+
+        const auto lo = lbound(bx);
+        const auto hi = ubound(bx);
+
+        ParallelFor( bx,[=, &velMax, &wave_speed] AMREX_GPU_DEVICE(int i, int j, int k) noexcept
+            {
+                amrex::GpuArray<amrex::Real,  AmrLevelAdv::NUM_STATE> prims
+                    = ConsToPrim(consArr, Gamma, i, j, k);
+
+                amrex::Real vMag = AMREX_D_TERM(
+                    prims[1] * prims[1], +prims[2] * prims[2], +prims[3] * prims[3]);
+
+                wave_speed = 2.0 * std::sqrt(vMag); // s
+                //wave_speed = std::max(fabs(prims[0]), fabs(prims[1]));
 
                 if (wave_speed > velMax)
                 {
@@ -145,4 +181,41 @@ amrex::Real getMaxWaveSpeed(const amrex::MultiFab &S_new, const amrex::Real Gamm
             });
     }
     return velMax;
+}
+
+template amrex::GpuArray<amrex::Real,  AmrLevelAdv::NUM_STATE> getExplicitIMEXFlux<0>(amrex::GpuArray<amrex::Real, AmrLevelAdv::NUM_STATE> &cons,
+                    amrex::Real Gamma);
+
+template amrex::GpuArray<amrex::Real,  AmrLevelAdv::NUM_STATE> getExplicitIMEXFlux<1>(amrex::GpuArray<amrex::Real, AmrLevelAdv::NUM_STATE> &cons,
+                    amrex::Real                                           Gamma);
+
+template amrex::GpuArray<amrex::Real,  AmrLevelAdv::NUM_STATE> getExplicitIMEXFlux<2>(amrex::GpuArray<amrex::Real, AmrLevelAdv::NUM_STATE> &cons,
+                    amrex::Real                                           Gamma);
+
+template <int dir>
+amrex::GpuArray<amrex::Real,  AmrLevelAdv::NUM_STATE> getExplicitIMEXFlux(amrex::GpuArray<amrex::Real, AmrLevelAdv::NUM_STATE> &cons, amrex::Real Gamma)
+{
+    amrex::GpuArray<amrex::Real,  AmrLevelAdv::NUM_STATE> flux;
+
+    const amrex::Real rho = cons[0];
+    const amrex::Real mom = cons[1 + dir];
+    const amrex::Real E   = cons[1 + AMREX_SPACEDIM];
+
+    auto prims = ConsToPrim(cons, Gamma);
+    const amrex::Real p = prims[1 + AMREX_SPACEDIM];
+
+    flux[0] = mom;
+
+    AMREX_D_TERM(flux[1] = cons[1] * cons[1 + dir] / rho;, 
+                 flux[2] = cons[2] * cons[1 + dir] / rho;,
+                 flux[3] = cons[3] * cons[1 + dir] / rho;);
+
+    amrex::Real vMag = AMREX_D_TERM(prims[1] * prims[1], +prims[2] * prims[2], 
+                                    +prims[3] * prims[3]);
+
+    amrex::Real kinetic = 0.5 * rho * vMag;
+
+    flux[1 + AMREX_SPACEDIM] = prims[1 + dir] * kinetic;
+    
+    return flux;
 }

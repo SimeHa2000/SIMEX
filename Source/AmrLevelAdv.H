@@ -8,6 +8,8 @@
 #include <AMReX_FillPatchUtil.H>
 #include <AMReX_BCUtil.H>
 
+#include "method.H"
+
 
 #ifdef AMREX_PARTICLES
 #include <AMReX_AmrParticles.H>
@@ -24,6 +26,7 @@
 #include "Prob_Parm.H"
 
 enum StateType {cons_Type = 0,
+                picard_Type = 1,
                 NUM_STATE_TYPE };
 
 /**
@@ -115,6 +118,12 @@ public:
                           int  iteration,
                           int  ncycle) override;
 
+     amrex::Real explicitAdvance(amrex::MultiFab& Sborder,
+                            amrex::MultiFab& S_new,
+                            amrex::Array<amrex::MultiFab, AMREX_SPACEDIM>& fluxes,
+                            amrex::Real dt,
+                            amrex::GpuArray<amrex::Real, BL_SPACEDIM> dx);
+
     /**
      * Estimate time step.
      */
@@ -187,6 +196,7 @@ public:
     #elif (AMREX_SPACEDIM == 3)
     static constexpr int NUM_STATE = 5;
     #endif
+    
     static int  NUM_GROW;
 
     // ProbParm class instances
@@ -254,6 +264,10 @@ protected:
     static amrex::Real  cfl;
     static int          do_reflux;
     static amrex::Real  Gamma;
+
+    static method numMethod;
+                        
+
 
 #ifdef AMREX_PARTICLES
     void init_particles ();

@@ -7,7 +7,9 @@
 #include "Src_K/tagging_K.H"
 #include "System/Euler.H"
 #include "FluxMethods/HLLC.H"
+#include "FluxMethods/IMEX.H"
 #include "Prob.H"
+#include "method.H"
 
 
 using namespace amrex;
@@ -29,6 +31,9 @@ int      AmrLevelAdv::max_phierr_lev  = -1;
 int      AmrLevelAdv::max_phigrad_lev = -1;
 Vector<Real> AmrLevelAdv::phierr;
 Vector<Real> AmrLevelAdv::phigrad;
+
+//Method 
+method    AmrLevelAdv::numMethod;
 
 /**
  * Default constructor.  Builds invalid object.
@@ -126,6 +131,13 @@ AmrLevelAdv::variableSetUp ()
 
   const int storedGhostZones = 0;
 
+  //fetch method 
+  ParmParse pp("num");
+  std::string method;
+  pp.get("method", method);
+
+  numMethod = methodNameString(method);
+
   // Setting up a container for a variable, or vector of variables:
   // cons_Type: Enumerator for this variable type
   // IndexType::TheCellType(): AMReX can support cell-centred and vertex-centred variables (cell centred here)
@@ -136,6 +148,12 @@ AmrLevelAdv::variableSetUp ()
   desc_lst.addDescriptor(cons_Type,IndexType::TheCellType(),
 			 StateDescriptor::Point,storedGhostZones,NUM_STATE,
 			 &cell_cons_interp);
+  
+  if (numMethod == IMEX){
+  desc_lst.addDescriptor(picard_Type,IndexType::TheCellType(),
+         StateDescriptor::Point,storedGhostZones,NUM_STATE+1,
+         &cell_cons_interp);
+  }
 
   
   //Set up boundary conditions, all boundaries can be set
@@ -202,6 +220,50 @@ AmrLevelAdv::variableSetUp ()
   desc_lst.setComponent(cons_Type, 4, "E", bc,
       bndryfunc);
   #endif
+
+  if(numMethod == IMEX)
+  {
+    // Set up the picard variables
+    #if (AMREX_SPACEDIM == 1)
+    desc_lst.setComponent(picard_Type, 0, "picardPressure", bc,
+      bndryfunc);
+    desc_lst.setComponent(picard_Type, 1, "picardMomentumX", bc,
+      bndryfunc);
+    desc_lst.setComponent(picard_Type, 2, "picardKE", bc,
+      bndryfunc);
+    desc_lst.setComponent(picard_Type, 3, "picardEnthalpy", bc,
+      bndryfunc);
+    #endif
+
+    #if (AMREX_SPACEDIM == 2)
+    desc_lst.setComponent(picard_Type, 0, "picardPressure", bc,
+      bndryfunc);
+    desc_lst.setComponent(picard_Type, 1, "picardMomentumX", bc,
+      bndryfunc);
+    desc_lst.setComponent(picard_Type, 2, "picardMomentumY", bc,
+      bndryfunc);
+    desc_lst.setComponent(picard_Type, 3, "picardKE", bc,
+      bndryfunc);
+    desc_lst.setComponent(picard_Type, 4, "picardEnthalpy", bc,
+      bndryfunc);
+    #endif
+
+    #if (AMREX_SPACEDIM == 3)
+    desc_lst.setComponent(picard_Type, 0, "picardPressure", bc,
+      bndryfunc);
+    desc_lst.setComponent(picard_Type, 1, "picardMomentumX", bc,
+      bndryfunc);
+    desc_lst.setComponent(picard_Type, 2, "picardMomentumY", bc,
+      bndryfunc);
+    desc_lst.setComponent(picard_Type, 3, "picardMomentumY", bc,
+      bndryfunc);
+    desc_lst.setComponent(picard_Type, 4, "picardKE", bc,
+      bndryfunc);
+    desc_lst.setComponent(picard_Type, 5, "picardEnthalpy", bc,
+      bndryfunc);
+    #endif
+  }
+
 }
 
 /**
@@ -376,6 +438,10 @@ AmrLevelAdv::advance (Real time,
   // than one type of data were declared in variableSetUp(), then the
   // loop ensures that all of it is updated appropriately
   for (int k = 0; k < NUM_STATE_TYPE; k++) {
+
+    if (k == picard_Type)
+            continue;
+
     state[k].allocOldData();
     state[k].swapTimeLevels(dt);
   }
@@ -437,12 +503,249 @@ AmrLevelAdv::advance (Real time,
   // of boundary conditions too
   FillPatcherFill(Sborder, 0, NUM_STATE, NUM_GROW, time, cons_Type, 0);
 
+  if(numMethod == HLLC){
+    explicitAdvance(Sborder, S_new, fluxes, dt, dx);
+  }
+
+  else if(numMethod == IMEX)
+  {
+    //Setting up the picard variables
+    //MultiFab& oldPicardVars = get_new_data(picard_Type);
+    MultiFab& picardVars = get_new_data(picard_Type);
+    //MultiFab::Copy(picardVars, oldPicardVars, 0, 0, picardVars.nComp(), picardVars.nGrow());
+
+    const int picard_ncomp = picardVars.nComp();
+
+    MultiFab expSborder(grids, dmap, NUM_STATE, NUM_GROW);
+    MultiFab picardSborder(grids, dmap, picard_ncomp, NUM_GROW);
+    
+    FillPatcherFill(expSborder, 0, NUM_STATE, NUM_GROW, time, cons_Type, 0);
+    FillPatcherFill(picardSborder, 0, picard_ncomp, NUM_GROW, time, picard_Type, 0);
+
+    for (MFIter mfi(expSborder); mfi.isValid(); ++mfi)
+    {
+      const Box& bxNodal = mfi.tilebox();
+      
+      const auto& consArr = Sborder.array(mfi);
+      const auto& expArr = expSborder.array(mfi);
+      
+      AMREX_D_TERM(
+        const auto& FfluxArr = fluxes[0].array(mfi);,
+        const auto& GfluxArr = fluxes[1].array(mfi);,
+        const auto& WfluxArr = fluxes[2].array(mfi);
+      );
+      
+      AMREX_D_TERM(
+        getExplicitRusanovFlux(bxNodal, FfluxArr, consArr, Gamma, 0);, //last int is dim direction
+        getExplicitRusanovFlux(bxNodal, GfluxArr, consArr, Gamma, 1);,
+        getExplicitRusanovFlux(bxNodal, WfluxArr, consArr, Gamma, 2);
+      );
+    }
+      
+    for (MFIter mfi(expSborder); mfi.isValid(); ++mfi)
+    {
+      const Box& bx = mfi.tilebox();
+      
+      const auto& consArr = Sborder.array(mfi);
+      const auto& expArr = expSborder.array(mfi);
+      
+      AMREX_D_TERM(
+        const auto& FfluxArr = fluxes[0].array(mfi);,
+        const auto& GfluxArr = fluxes[1].array(mfi);,
+        const auto& WfluxArr = fluxes[2].array(mfi);
+      );
+
+      ParallelFor(bx, ncomp, [=] AMREX_GPU_DEVICE (int i, int j, int k, int n) noexcept
+      {
+        // Conservative update formula
+        expArr(i,j,k,n) = consArr(i,j,k,n) +
+                          AMREX_D_TERM
+                          (
+                          - dt/dx[0] * (FfluxArr(i+1, j, k, n) - FfluxArr(i,j,k,n)),
+                          - dt/dx[1] * (GfluxArr(i, j+1, k, n) - GfluxArr(i,j,k,n)),
+                          - dt/dx[2] * (WfluxArr(i, j, k+1, n) - WfluxArr(i,j,k,n))
+                          );
+
+        //amrex::Print() << "After Rusanov at " << i << " = " << expArr(i,j,k,0) << " " << expArr(i,j,k,1) << " " << expArr(i,j,k,2)  << std::endl;
+      });
+    }
+
+    expSborder.FillBoundary(geom.periodicity());
+    Sborder.FillBoundary(geom.periodicity());
+
+    auto bc = get_state_data(cons_Type).descriptor()->getBCs();
+    FillDomainBoundary(expSborder, geom, bc);
+
+    if(do_reflux)
+    {
+      for (int d = 0; d < AMREX_SPACEDIM; ++d)
+      {
+        Real scaleFactor = dt;
+        for(int scaledir = 0; scaledir < amrex::SpaceDim; ++scaledir)
+        {
+          scaleFactor *= dx[scaledir];
+        }
+        // The mult function automatically multiplies entries in a multifab by a scalar
+        // scaleFactor: The scalar to multiply by
+        // 0: The first data index in the multifab to multiply
+        // NUM_STATE:  The total number of data indices that will be multiplied
+        
+        fluxes[d].mult(scaleFactor, 0, NUM_STATE);
+        
+      }
+    }
+
+
+    // Implicit update now begins ++++++++++++++++++++++++++++++++++
+    
+    Array<MultiFab, AMREX_SPACEDIM> enthOnFace;
+    auto bcPicard = get_state_data(picard_Type).descriptor()->getBCs();
+
+    solvePicardVariables(Sborder, expSborder, picardSborder, Gamma, dt, geom, grids, dmap, bcPicard);
+
+    picardSborder.FillBoundary(geom.periodicity());
+    FillDomainBoundary(picardSborder, geom, bcPicard);
+
+
+    // for (int dim = 0; dim < AMREX_SPACEDIM; ++dim)
+    // {
+    //     //Changes to face center layout for enthalpy 
+    //     const BoxArray& ba = amrex::convert(picardSborder.boxArray(),
+    //                                         IntVect::TheDimensionVector(dim));
+
+    //     enthOnFace[dim].define(ba, picardSborder.DistributionMap(), 1, 1); // 1 component, 1 ghost
+    // }
+
+    // // Fill with face-averaged enthalpy (component 3)
+    // MultiFab picardEnthalpy(picardSborder, amrex::make_alias, 2+AMREX_SPACEDIM, 0);
+
+    // amrex::Print() << "picardEnthalpy = " << picardEnthalpy.nComp() << std::endl;
+    // average_cellcenter_to_face(GetArrOfPtrs(enthOnFace), picardEnthalpy, geom, 1);
+    // //average_cellcenter_to_face(GetArrOfPtrs(enthOnFace), picardSborder, geom, 2+AMREX_SPACEDIM);
+
+    // Final update 
+    for (MFIter mfi(expSborder); mfi.isValid(); ++mfi)
+      {
+        const Box& bx = mfi.tilebox();
+        
+        const auto& consArr = Sborder.array(mfi);
+        const auto& expArr = expSborder.array(mfi);
+        const auto& picardArr = picardSborder.array(mfi);
+
+        // AMREX_D_TERM
+        // (
+        //   auto const& enthArrX = enthOnFace[0].const_array(mfi);,
+        //   auto const& enthArrY = enthOnFace[1].const_array(mfi);,
+        //   auto const& enthArrZ = enthOnFace[2].const_array(mfi);
+        // );
+
+        ParallelFor(bx, [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept
+        {
+          // Density update
+          consArr(i,j,k,0) = expArr(i,j,k,0); 
+
+          // Momentum update
+          AMREX_D_TERM 
+          (
+          consArr(i,j,k,1) = picardArr(i,j,k,1);,
+          consArr(i,j,k,2) = picardArr(i,j,k,2);, 
+          consArr(i,j,k,3) = picardArr(i,j,k,3);
+          );
+
+          // Energy update - Boscheri method
+          // consArr(i,j,k,1+AMREX_SPACEDIM) = expArr(i,j,k,1+AMREX_SPACEDIM) 
+          //                         + AMREX_D_TERM
+          //                         ( 
+          //                           - 0.5*dt/dx[0]*(enthArrX(i+1,j,k)*(picardArr(i+1,j,k,1)+picardArr(i,j,k,1))
+          //                         - enthArrX(i,j,k)*(picardArr(i,j,k,1)+picardArr(i-1,j,k,1))),
+
+          //                           - 0.5*dt/dx[1]*(enthArrY(i,j+1,k)*(picardArr(i,j+1,k,2)+picardArr(i,j,k,2))
+          //                         - enthArrY(i,j,k)*(picardArr(i,j,k,2)+picardArr(i,j-1,k,2))),
+
+          //                           - 0.5*dt/dx[2]*(enthArrZ(i,j,k+1)*(picardArr(i,j,k+1,3)+picardArr(i,j,k,3))
+          //                         - enthArrZ(i,j,k)*(picardArr(i,j,k,3)+picardArr(i,j,k-1,3)))
+          //                         );
+          // //amrex::Print() << "After Pressure solve= " << consArr(i,j,k,0) << " " << consArr(i,j,k,1) << " " << consArr(i,j,k,2)  << std::endl;
+
+          consArr(i,j,k,1+AMREX_SPACEDIM) = picardArr(i,j,k,0)/(Gamma-1.0) + picardArr(i,j,k,1+AMREX_SPACEDIM);
+        });
+      }
+
+      
+      Sborder.FillBoundary(geom.periodicity());
+      FillDomainBoundary(Sborder, geom, bc);
+
+    // +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+
+    // The updated data is now copied to the S_new multifab.  This means
+    // it is now accessible through the get_new_data command, and AMReX
+    // can automatically interpolate or extrapolate between layers etc.
+    // S_new: Destination
+    // Sborder: Source
+    // Third entry: Starting variable in the source array to be copied (the zeroth variable in this case)
+    // Fourth entry: Starting variable in the destination array to receive the copy (again zeroth here)
+    // NUM_STATE: Total number of variables being copied
+    // Sixth entry: Number of ghost cells to be included in the copy (zero in this case, since only real
+    //              data is needed for S_new)
+    MultiFab::Copy(S_new, Sborder, 0, 0, NUM_STATE, 0);
+    MultiFab::Copy(picardVars, picardSborder, 0, 0, NUM_STATE+1, 0);
+  } //end of IMEX 
+
+  // Refluxing at patch boundaries.  Amrex automatically does this
+  // where needed, but you need to state a few things to make sure it
+  // happens correctly:
+  // FineAdd: If we are not on the coarsest level, the fluxes at this level will form part of the correction
+  //          to a coarse level
+  // CrseInit:  If we are not the finest level, the fluxes at patch boundaries need correcting.  Since we
+  //            know that the coarse level happens first, we initialise the boundary fluxes through this
+  //            function, and subsequently FineAdd will modify things ready for the correction
+  // Both functions have the same arguments:
+  // First: Name of the flux MultiFab (this is done dimension-by-dimension
+  // Second: Direction, to ensure the correct vertices are being corrected
+  // Third: Source component - the first entry of the flux MultiFab that is to be copied (it is possible that
+  //        some variables will not need refluxing, or will be computed elsewhere (not in this example though)
+  // Fourth: Destinatinon component - the first entry of the flux register that this call to FineAdd sends to
+  // Fifth: NUM_STATE - number of states being added to the flux register
+  // Sixth: Multiplier - in general, the least accurate (coarsest) flux is subtracted (-1) and the most
+  //        accurate (finest) flux is added (+1)
+
+
+  if (do_reflux) {
+    if (current) {
+      for (int i = 0; i < AMREX_SPACEDIM ; i++) {
+	current->FineAdd(fluxes[i],i,0,0,NUM_STATE,1.);
+      }
+    }
+    if (fine) {
+      for (int i = 0; i < AMREX_SPACEDIM ; i++) {
+	fine->CrseInit(fluxes[i],i,0,0,NUM_STATE,-1.);
+      }
+    }
+  }
+
+  return dt;
+}
+
+Real
+AmrLevelAdv::explicitAdvance(MultiFab& Sborder,
+                            MultiFab& S_new,
+                            Array<MultiFab, AMREX_SPACEDIM>& fluxes,
+                            Real dt,
+                            GpuArray<Real,BL_SPACEDIM> dx)
+{
+  // This function is called by the advance function to perform the
+  // explicit time step.  It is not called directly by the user.
+  // The function is called for each level of the AMR hierarchy, and
+  // the data is passed to it from the advance function.
   for (int d = 0; d < amrex::SpaceDim ; d++)   
   {
 
     const int iOffset = ( d == 0 ? 1 : 0);
     const int jOffset = ( d == 1 ? 1 : 0);
     const int kOffset = ( d == 2 ? 1 : 0);
+
+    const int   ncomp     = Sborder.nComp();
 
     // Loop over all the patches at this level
     for (MFIter mfi(Sborder); mfi.isValid(); ++mfi)
@@ -460,8 +763,6 @@ AmrLevelAdv::advance (Real time,
       const auto& fluxArr = fluxes[d].array(mfi);
 
       getHLLCFlux(bxNodal, fluxArr, consArr, Gamma, d);
-
-      //amrex::Print() << "momY flux  in dir " << d << " = " << fluxArr(7, 0, 0, 2) << std::endl;
     }
 
     // Now we have fluxes, we can update data
@@ -482,13 +783,6 @@ AmrLevelAdv::advance (Real time,
       {
 			  // Conservative update formula
 			  arr(i,j,k,n) = arr(i,j,k,n) - (dt / dx[d]) * (fluxArr(i+iOffset, j+jOffset, k+kOffset, n) - fluxArr(i,j,k,n));
-        if(i == 7 && n ==2)
-        {
-          // amrex::Print() << "i = " << i << ", j = " << j << ", k = " << k << ", n = " << n << std::endl;
-          // amrex::Print() << "arr(i,j,k,n) = " << arr(i,j,k,n) << std::endl;
-          // amrex::Print() << "momY update = " << fluxArr(i+iOffset, j+jOffset, k+kOffset, 2) - fluxArr(i,j,k,2) << std::endl;
-          // amrex::Print() << "momY value = " << arr(i,j,k,2) << std::endl;
-        }
 		  });
     }
 
@@ -533,41 +827,8 @@ AmrLevelAdv::advance (Real time,
   //              data is needed for S_new)
   MultiFab::Copy(S_new, Sborder, 0, 0, NUM_STATE, 0);
 
-  // Refluxing at patch boundaries.  Amrex automatically does this
-  // where needed, but you need to state a few things to make sure it
-  // happens correctly:
-  // FineAdd: If we are not on the coarsest level, the fluxes at this level will form part of the correction
-  //          to a coarse level
-  // CrseInit:  If we are not the finest level, the fluxes at patch boundaries need correcting.  Since we
-  //            know that the coarse level happens first, we initialise the boundary fluxes through this
-  //            function, and subsequently FineAdd will modify things ready for the correction
-  // Both functions have the same arguments:
-  // First: Name of the flux MultiFab (this is done dimension-by-dimension
-  // Second: Direction, to ensure the correct vertices are being corrected
-  // Third: Source component - the first entry of the flux MultiFab that is to be copied (it is possible that
-  //        some variables will not need refluxing, or will be computed elsewhere (not in this example though)
-  // Fourth: Destinatinon component - the first entry of the flux register that this call to FineAdd sends to
-  // Fifth: NUM_STATE - number of states being added to the flux register
-  // Sixth: Multiplier - in general, the least accurate (coarsest) flux is subtracted (-1) and the most
-  //        accurate (finest) flux is added (+1)
-
-
-  if (do_reflux) {
-    if (current) {
-      for (int i = 0; i < AMREX_SPACEDIM ; i++) {
-	current->FineAdd(fluxes[i],i,0,0,NUM_STATE,1.);
-      }
-    }
-    if (fine) {
-      for (int i = 0; i < AMREX_SPACEDIM ; i++) {
-	fine->CrseInit(fluxes[i],i,0,0,NUM_STATE,-1.);
-      }
-    }
-  }
-
   return dt;
 }
-
 /**
  * Estimate time step.
  */
@@ -577,20 +838,46 @@ AmrLevelAdv::advance (Real time,
 Real
 AmrLevelAdv::estTimeStep (Real)
 {
+  // time step computations are specified in the System's cpp files 
+  // e.g the dt calculation (IMEX and explicit) for the Euler equations 
+  // is in the Euler.cpp file
+
+
   // This is just a dummy value to start with
   Real dt_est  = 1.0e+20;
   
+
   GpuArray<Real,BL_SPACEDIM> dx = geom.CellSizeArray();
   GpuArray<Real,BL_SPACEDIM> prob_lo = geom.ProbLoArray();
   const Real cur_time = state[cons_Type].curTime();
   const MultiFab& S_new = get_new_data(cons_Type);
   
-  // get the maximum velocity of the system
-  Real maxVel = getMaxWaveSpeed(S_new, Gamma);
+  Real dtAcousticEnd = 0.0;
+  ParmParse pp("imex");
+  pp.query("dt_acoustic_end", dtAcousticEnd);
+
+  Real maxVel = 1e-10;
+
+  // get the maximum velocity of the system 
+  if (numMethod == HLLC){  
+    maxVel = getMaxWaveSpeed(S_new, Gamma);
+  }
+  else if (numMethod == IMEX)
+  {
+    if(cur_time < dtAcousticEnd){
+      maxVel = getMaxWaveSpeed(S_new, Gamma);
+    }
+    else{
+      maxVel = getMaxIMEXSpeed(S_new, Gamma);
+    }
+  }
+
+  amrex::Print() << "Max wave velocity = " << maxVel << std::endl;
   
   for (int d = 0; d < AMREX_SPACEDIM; d++) {
     dt_est = std::min(dt_est, dx[d] / maxVel);
   }
+
 
   // Ensure that we really do have the minimum across all processors
     ParallelDescriptor::ReduceRealMin(dt_est);

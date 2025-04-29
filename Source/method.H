@@ -9,7 +9,7 @@ enum method
 {
     HLLC,
     IMEX
-}
+};
 
 inline method methodNameString(const std::string &name)
 {

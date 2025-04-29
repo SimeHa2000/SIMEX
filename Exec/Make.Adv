@@ -18,7 +18,8 @@ include $(Bpack)
 INCLUDE_LOCATIONS += $(Blocs)
 VPATH_LOCATIONS   += $(Blocs)
 
-Pdirs 	:= Base Boundary AmrCore Amr 
+Pdirs 	:= Base Boundary AmrCore Amr LinearSolvers/MLMG 
+
 Ppack	+= $(foreach dir, $(Pdirs), $(AMREX_HOME)/Src/$(dir)/Make.package)
 
 include $(Ppack)
@@ -26,11 +27,11 @@ include $(Ppack)
 all: $(executable) 
 	@echo SUCCESS
 
-$(shell mkdir -p tmp_build_dir/o/1d.gnu.DEBUG.MPI.EXE/FluxMethods)
-$(shell mkdir -p tmp_build_dir/o/1d.gnu.DEBUG.MPI.EXE/System)
+$(shell mkdir -p tmp_build_dir/o/1d.gnu.MPI.EXE/FluxMethods)
+$(shell mkdir -p tmp_build_dir/o/1d.gnu.MPI.EXE/System)
 
-$(shell mkdir -p tmp_build_dir/o/2d.gnu.DEBUG.MPI.EXE/FluxMethods)
-$(shell mkdir -p tmp_build_dir/o/2d.gnu.DEBUG.MPI.EXE/System)
+$(shell mkdir -p tmp_build_dir/o/2d.gnu.MPI.EXE/FluxMethods)
+$(shell mkdir -p tmp_build_dir/o/2d.gnu.MPI.EXE/System)
 
 include $(AMREX_HOME)/Tools/GNUMake/Make.rules
 
