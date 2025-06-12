@@ -1,5 +1,6 @@
 AMREX_HOME ?= /Users/simeon/Desktop/physics_phd/code/bin/amrex_GNU
 ADR_DIR  ?= $(AMREX_HOME)/Tests/Amr/Advection_AmrLevel
+HYPRE_DIR ?= /Users/simeon/Desktop/physics_phd/code/bin/hypre
 
 TOP := ../..
 
@@ -29,6 +30,12 @@ all: $(executable)
 
 $(shell mkdir -p tmp_build_dir/o/1d.gnu.MPI.EXE/FluxMethods)
 $(shell mkdir -p tmp_build_dir/o/1d.gnu.MPI.EXE/System)
+
+$(shell mkdir -p tmp_build_dir/o/1d.gnu.DEBUG.MPI.EXE/FluxMethods)
+$(shell mkdir -p tmp_build_dir/o/1d.gnu.DEBUG.MPI.EXE/System)
+
+$(shell mkdir -p tmp_build_dir/o/2d.gnu.DEBUG.MPI.EXE/FluxMethods)
+$(shell mkdir -p tmp_build_dir/o/2d.gnu.DEBUG.MPI.EXE/System)
 
 $(shell mkdir -p tmp_build_dir/o/2d.gnu.MPI.EXE/FluxMethods)
 $(shell mkdir -p tmp_build_dir/o/2d.gnu.MPI.EXE/System)

@@ -40,10 +40,34 @@ void getExplicitRusanovFlux(const amrex::Box &bx, const amrex::Array4<amrex::Rea
     #endif
     }
 
+void initialisePicardVars(const amrex::MultiFab &cons, const amrex::MultiFab &expCons,
+                      amrex::MultiFab &picardVars, amrex::Real Gamma, amrex::Real dt, 
+                      const amrex::Geometry &geom, const amrex::Vector<amrex::BCRec> &bc);
+
 void solvePicardVariables(const amrex::MultiFab &cons, const amrex::MultiFab &expCons, 
                       amrex::MultiFab &picardVars, amrex::Real Gamma, amrex::Real dt, 
                       const amrex::Geometry &geom, const amrex::BoxArray &grids,
-                      const amrex::DistributionMapping &dmap, const amrex::Vector<amrex::BCRec> &bc);
+                      const amrex::DistributionMapping &dmap, const amrex::Vector<amrex::BCRec> &bc,
+                      int finest_level, int amrlev);
 
 
 #endif
+
+// Setting boundary conditions -- to 1.0
+            // for (int ilev = 0; ilev < nlevels; ++ilev)
+            // {
+            //     for (amrex::MFIter mfi(solution[ilev]); mfi.isValid(); ++mfi)
+            //     {
+            //         const amrex::Box& bx = mfi.validbox();
+            //         const auto& arr = solution[ilev].array(mfi);
+                
+            //         const amrex::Box& domain = geom.Domain();
+                
+            //         amrex::ParallelFor(solution[ilev][mfi].box(), [=] AMREX_GPU_DEVICE(int i, int j, int k) {
+            //         // only setting cells on the boundary and not inside the domain
+            //             if (!domain.contains(amrex::IntVect(AMREX_D_DECL(i,j,k)))) {
+            //                 arr(i,j,k) = 1.0;
+            //             }
+            //         });
+            //     }
+            // }

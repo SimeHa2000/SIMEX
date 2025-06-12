@@ -5,6 +5,7 @@ USE_EB =FALSE
 PRECISION  = DOUBLE
 PROFILE    = FALSE
 PROB_SRC := . 
+USE_HYPRE = TRUE
 
 INCLUDE_LOCATIONS += $(Blocs) $(PROB_SRC)
 VPATH_LOCATIONS   += $(Blocs) $(PROB_SRC)
@@ -13,7 +14,7 @@ VPATH_LOCATIONS   += $(Blocs) $(PROB_SRC)
 # accurate line information, without optimising out variables.
 # Additionally, additional bounds checking is implemented in AMReX's
 # debug mode
-DEBUG      = FALSE
+DEBUG      = TRUE
 #DEBUG      = FALSE
 
 # Make sure AMReX doesn't complain about there being no probin file

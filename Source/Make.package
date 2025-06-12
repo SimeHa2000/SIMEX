@@ -2,8 +2,8 @@ CEXE_headers += AmrLevelAdv.H method.H
 CEXE_sources += AmrLevelAdv.cpp LevelBldAdv.cpp bc_nullfill.cpp Tagging_params.cpp main.cpp 
 
 #Flux Methods
-CEXE_headers += FluxMethods/HLLC.H FluxMethods/IMEX.H
-CEXE_sources += FluxMethods/HLLC.cpp FluxMethods/IMEX.cpp
+CEXE_headers += FluxMethods/HLLC.H FluxMethods/IMEX.H FluxMethods/Reconstruction.H
+CEXE_sources += FluxMethods/HLLC.cpp FluxMethods/IMEX.cpp FluxMethods/Reconstruction.cpp
 
 #System
 CEXE_headers += System/Euler.H 

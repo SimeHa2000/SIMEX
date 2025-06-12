@@ -195,7 +195,104 @@ void getHLLCFlux_dim(const amrex::Box &bx, const amrex::Array4<amrex::Real> &flu
             // }
 
 
-        });
+        });    
+}
 
-        
+
+template void getHLLCFluxRecon_dim<0>(const amrex::Box &bx, const amrex::Array4<amrex::Real> &fluxArr,
+    const amrex::Array4<amrex::Real> &consArrayReconsL, const amrex::Array4<amrex::Real> &consArrayReconsR, amrex::Real Gamma);
+template void getHLLCFluxRecon_dim<1>(const amrex::Box &bx, const amrex::Array4<amrex::Real> &fluxArr,
+    const amrex::Array4<amrex::Real> &consArrayReconsL, const amrex::Array4<amrex::Real> &consArrayReconsR, amrex::Real Gamma);
+template void getHLLCFluxRecon_dim<2>(const amrex::Box &bx, const amrex::Array4<amrex::Real> &fluxArr,
+    const amrex::Array4<amrex::Real> &consArrayReconsL, const amrex::Array4<amrex::Real> &consArrayReconsR, amrex::Real Gamma);
+
+
+template <int dir>
+void getHLLCFluxRecon_dim(const amrex::Box &bx, const amrex::Array4<amrex::Real> &fluxArr,
+                 const amrex::Array4<amrex::Real> &consArrayReconsL, const amrex::Array4<amrex::Real> &consArrayReconsR, amrex::Real Gamma)
+{
+
+    const int i_off = (dir == 0) ? 1 : 0;
+    const int j_off = (dir == 1) ? 1 : 0;
+    const int k_off = (dir == 2) ? 1 : 0;
+
+    const auto &flux_bx = surroundingNodes(bx, dir);
+
+    // Get the wave speed estimate (from Toro)
+    ParallelFor(
+        flux_bx,
+        [=] AMREX_GPU_DEVICE(int i, int j, int k)
+        {
+            amrex::Real speed_L;
+            amrex::Real speed_R;
+            amrex::Real Sstar;
+
+            amrex::GpuArray<amrex::Real,  AmrLevelAdv::NUM_STATE> consState_L, consState_R;
+
+            for (int n = 0; n <  AmrLevelAdv::NUM_STATE; ++n)
+            {
+                consState_L[n] = consArrayReconsR(i-i_off, j-j_off, k-k_off, n);
+                consState_R[n] = consArrayReconsL(i, j, k, n);
+            }
+
+            //amrex::Print() << "at i = " << i << " j = " << j << "  momY_L = " << consState_L[2] << "  momY_R = " << consState_R[2] << "  in dir = " << dir << std::endl; 
+
+            getSEstimatesPlus<dir>(speed_L, speed_R, Sstar, consState_L, consState_R, Gamma);
+
+            // Get the fluxes
+            if (0 <= speed_L)
+            {
+                const auto eulerFluxL = getEulerFlux<dir>(consState_L, Gamma);
+
+                for (int n = 0; n <  AmrLevelAdv::NUM_STATE; ++n)
+                {
+                    fluxArr(i, j, k, n) = eulerFluxL[n];
+                }
+            }
+
+            else if (speed_L < 0 && 0 <= Sstar)
+            {
+                const auto eulerFluxL = getEulerFlux<dir>(consState_L, Gamma);
+
+                amrex::GpuArray<amrex::Real,  AmrLevelAdv::NUM_STATE> consHLLCStarL;
+                getHLLCStarState<dir>(consHLLCStarL, consState_L, speed_L, Sstar, Gamma);
+
+                for (int n = 0; n <  AmrLevelAdv::NUM_STATE; ++n)
+                {
+                    fluxArr(i, j, k, n)
+                        = eulerFluxL[n] + speed_L * (consHLLCStarL[n] - consState_L[n]);
+                }
+            }
+
+            else if (Sstar < 0 && 0 <= speed_R)
+            {
+                const auto eulerFluxR = getEulerFlux<dir>(consState_R, Gamma);
+
+                amrex::GpuArray<amrex::Real,  AmrLevelAdv::NUM_STATE> consHLLCStarR;
+                getHLLCStarState<dir>(consHLLCStarR, consState_R, speed_R, Sstar, Gamma);
+
+                for (int n = 0; n <  AmrLevelAdv::NUM_STATE; ++n)
+                {
+                    fluxArr(i, j, k, n)
+                        = eulerFluxR[n] + speed_R * (consHLLCStarR[n] - consState_R[n]);
+                }
+            }
+
+            else if (0 >= speed_R)
+            {
+                const auto eulerFluxR = getEulerFlux<dir>(consState_R, Gamma);
+
+                for (int n = 0; n <  AmrLevelAdv::NUM_STATE; ++n)
+                {
+                    fluxArr(i, j, k, n) = eulerFluxR[n];
+                }
+            }
+
+            //TODO: find this error and fix before doing 3D
+            // if (dir == 0){
+            //     fluxArr(i, j, k, 2) = 0;
+            // }
+
+
+        });        
 }

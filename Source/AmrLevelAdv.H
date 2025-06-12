@@ -122,7 +122,7 @@ public:
                             amrex::MultiFab& S_new,
                             amrex::Array<amrex::MultiFab, AMREX_SPACEDIM>& fluxes,
                             amrex::Real dt,
-                            amrex::GpuArray<amrex::Real, BL_SPACEDIM> dx);
+                            amrex::GpuArray<amrex::Real, BL_SPACEDIM> dx, amrex::Real time);
 
     /**
      * Estimate time step.
@@ -266,6 +266,7 @@ protected:
     static amrex::Real  Gamma;
 
     static method numMethod;
+    static int reconstruct;
                         
 
 

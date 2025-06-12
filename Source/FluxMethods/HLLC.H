@@ -58,4 +58,34 @@ void getHLLCFlux(const amrex::Box &bx, const amrex::Array4<amrex::Real> &fluxArr
 #endif
 }
 
+template <int dir>
+void getHLLCFluxRecon_dim(const amrex::Box &bx, const amrex::Array4<amrex::Real> &fluxArr,
+                    const amrex::Array4<amrex::Real> &consArrayReconsL, const amrex::Array4<amrex::Real> &consArrayReconsR, amrex::Real Gamma);
+
+AMREX_FORCE_INLINE
+void getHLLCFluxRecon(const amrex::Box &bx, const amrex::Array4<amrex::Real> &fluxArr,
+                const amrex::Array4<amrex::Real> &consArrayReconsL, const amrex::Array4<amrex::Real> &consArrayReconsR, 
+                amrex::Real Gamma, int dir)
+{
+
+    if (dir == 0)
+    {
+        getHLLCFluxRecon_dim<0>(bx, fluxArr, consArrayReconsL, consArrayReconsR, Gamma);
+    }
+
+#if AMREX_SPACEDIM >= 2
+    else if (dir == 1)s
+    {
+        getHLLCFluxRecon_dim<1>(bx, fluxArr, consArrayReconsL, consArrayReconsR, Gamma);
+    }
+#endif
+
+#if AMREX_SPACEDIM == 3
+    else
+    {
+        getHLLCFluxRecon_dim<2>(bx, fluxArr, consArrayReconsL, consArrayReconsR, Gamma);
+    }
+#endif
+}
+
 #endif
