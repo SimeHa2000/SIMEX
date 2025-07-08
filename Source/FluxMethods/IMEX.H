@@ -9,6 +9,7 @@
 
 #include "AmrLevelAdv.H"
 #include "System/Euler.H"
+#include "BoundaryConditions.H"
 
 template <int dir>
 void getExplicitRusanovFlux_dim(const amrex::Box &bx, const amrex::Array4<amrex::Real> &fluxArr,
@@ -40,6 +41,36 @@ void getExplicitRusanovFlux(const amrex::Box &bx, const amrex::Array4<amrex::Rea
     #endif
     }
 
+template <int dir>
+void getExplicitRusanovFluxRecons_dim(const amrex::Box &bx, const amrex::Array4<amrex::Real> &fluxArr,
+    const amrex::Array4<amrex::Real> &consArrayReconsL, const amrex::Array4<amrex::Real> &consArrayReconsR, amrex::Real Gamma);
+
+
+AMREX_FORCE_INLINE
+void getExplicitRusanovFluxRecons(const amrex::Box &bx, const amrex::Array4<amrex::Real> &fluxArr,
+    const amrex::Array4<amrex::Real> &consArrayReconsL, const amrex::Array4<amrex::Real> &consArrayReconsR, amrex::Real Gamma, int dir)
+    {
+    
+        if (dir == 0)
+        {
+            getExplicitRusanovFluxRecons_dim<0>(bx, fluxArr, consArrayReconsL, consArrayReconsR, Gamma);
+        }
+    
+    #if AMREX_SPACEDIM >= 2
+        else if (dir == 1)
+        {
+            getExplicitRusanovFluxRecons_dim<1>(bx, fluxArr, consArrayReconsL, consArrayReconsR, Gamma);
+        }
+    #endif
+    
+    #if AMREX_SPACEDIM == 3
+        else
+        {
+            getExplicitRusanovFluxRecons_dim<2>(bx, fluxArr, consArrayReconsL, consArrayReconsR, Gamma);
+        }
+    #endif
+    }
+
 void initialisePicardVars(const amrex::MultiFab &cons, const amrex::MultiFab &expCons,
                       amrex::MultiFab &picardVars, amrex::Real Gamma, amrex::Real dt, 
                       const amrex::Geometry &geom, const amrex::Vector<amrex::BCRec> &bc);
@@ -48,7 +79,7 @@ void solvePicardVariables(const amrex::MultiFab &cons, const amrex::MultiFab &ex
                       amrex::MultiFab &picardVars, amrex::Real Gamma, amrex::Real dt, 
                       const amrex::Geometry &geom, const amrex::BoxArray &grids,
                       const amrex::DistributionMapping &dmap, const amrex::Vector<amrex::BCRec> &bc,
-                      int finest_level, int amrlev);
+                      int finest_level, int amrlev, externalBC externalBCtype);
 
 
 #endif

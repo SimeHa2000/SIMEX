@@ -12,6 +12,7 @@
 
 
 amrex::Real VanLeer(amrex::Real r);
+amrex::Real MinMod(amrex::Real r);
 
 
 template <int dir>

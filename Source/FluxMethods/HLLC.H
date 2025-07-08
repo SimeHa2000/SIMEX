@@ -74,7 +74,7 @@ void getHLLCFluxRecon(const amrex::Box &bx, const amrex::Array4<amrex::Real> &fl
     }
 
 #if AMREX_SPACEDIM >= 2
-    else if (dir == 1)s
+    else if (dir == 1)
     {
         getHLLCFluxRecon_dim<1>(bx, fluxArr, consArrayReconsL, consArrayReconsR, Gamma);
     }

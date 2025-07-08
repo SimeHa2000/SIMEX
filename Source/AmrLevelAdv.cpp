@@ -9,6 +9,7 @@
 #include "FluxMethods/HLLC.H"
 #include "FluxMethods/IMEX.H"
 #include "FluxMethods/Reconstruction.H"
+#include "BoundaryConditions.H"
 #include "Prob.H"
 #include "method.H"
 
@@ -21,7 +22,7 @@ int      AmrLevelAdv::do_reflux       = 1;
 
 Real      AmrLevelAdv::Gamma       = 1.4;  // Default value - can be overwritten in settings file
 
-int      AmrLevelAdv::NUM_GROW        = 1;  // number of ghost cells
+int      AmrLevelAdv::NUM_GROW        = 2;  // number of ghost cells
 
 // Mechanism for getting code to work on GPU
 ProbParm* AmrLevelAdv::h_prob_parm = nullptr;
@@ -35,7 +36,9 @@ Vector<Real> AmrLevelAdv::phigrad;
 
 //Method 
 method    AmrLevelAdv::numMethod;
-int   AmrLevelAdv::reconstruct;
+int   AmrLevelAdv::reconstruct = 0;
+
+externalBC AmrLevelAdv::externalBCtype = transmissive; // Default boundary condition type
 
 /**
  * Default constructor.  Builds invalid object.
@@ -135,12 +138,15 @@ AmrLevelAdv::variableSetUp ()
 
   //fetch method 
   ParmParse pp("num");
-  std::string method;
+  std::string method, externalBC;
   pp.get("method", method);
+  pp.query("externalBC", externalBC);
 
   numMethod = methodNameString(method);
+  externalBCtype = externalBCNameString(externalBC);
 
-  pp.get("reconstruction", reconstruct);
+  pp.query("reconstruction", reconstruct);
+
 
   // Setting up a container for a variable, or vector of variables:
   // cons_Type: Enumerator for this variable type
@@ -167,10 +173,22 @@ AmrLevelAdv::variableSetUp ()
   int lo_bc[BL_SPACEDIM];
   int hi_bc[BL_SPACEDIM];
 
-  // AMReX has pre-set BCs, including periodic (int_dir) and transmissive (foextrap)
-  for (int i = 0; i < BL_SPACEDIM; ++i) {
+  if(externalBCtype == transmissive)
+  {
+   // AMReX has pre-set BCs, including periodic (int_dir) and transmissive (foextrap)
+   for (int i = 0; i < BL_SPACEDIM; ++i) 
+   {
     lo_bc[i] = hi_bc[i] = BCType::foextrap;   // transmissive boundaries
+   }
   }
+
+  else if(externalBCtype == gresho)
+  { 
+    for (int i = 0; i < BL_SPACEDIM; ++i) {
+      lo_bc[i] = hi_bc[i] = BCType::ext_dir; // external Dirichlet boundaries
+    }
+  }
+
 
   // Object for storing all the boundary conditions
   BCRec bc(lo_bc, hi_bc);
@@ -507,18 +525,17 @@ AmrLevelAdv::advance (Real time,
   // of boundary conditions too
   FillPatcherFill(Sborder, 0, NUM_STATE, NUM_GROW, time, cons_Type, 0);
 
-  if(numMethod == HLLC){
+  if(numMethod == HLLC)
+  {
     explicitAdvance(Sborder, S_new, fluxes, dt, dx, time);
   }
 
   else if(numMethod == IMEX)
   {
     //Setting up the picard variables
-    //MultiFab& oldPicardVars = get_new_data(picard_Type);
     MultiFab& picardVars = get_new_data(picard_Type);
-    //MultiFab::Copy(picardVars, oldPicardVars, 0, 0, picardVars.nComp(), picardVars.nGrow())
-
-
+    
+    auto bc = get_state_data(cons_Type).descriptor()->getBCs();
     const int picard_ncomp = picardVars.nComp();
 
     MultiFab expSborder(grids, dmap, NUM_STATE, NUM_GROW);
@@ -526,7 +543,6 @@ AmrLevelAdv::advance (Real time,
     
     FillPatcherFill(expSborder, 0, NUM_STATE, NUM_GROW, time, cons_Type, 0);
     FillPatcherFill(picardSborder, 0, picard_ncomp, NUM_GROW, time, picard_Type, 0);
-    
 
     //Reconstruction variables
     MultiFab SborderReconsL(grids, dmap, NUM_STATE, NUM_GROW);
@@ -535,9 +551,25 @@ AmrLevelAdv::advance (Real time,
     FillPatcherFill(SborderReconsL, 0, NUM_STATE, NUM_GROW, time, cons_Type, 0);
     FillPatcherFill(SborderReconsR, 0, NUM_STATE, NUM_GROW, time, cons_Type, 0);
 
+    if(externalBCtype == gresho)
+    {
+      AMREX_ASSERT(AMREX_SPACEDIM => 2);
+      
+      // Apply Gresho boundary conditions (Dirichlet)
+      ApplyGreshoBC_2D(Sborder, geom, Gamma);
+      ApplyGreshoBC_2D(expSborder, geom, Gamma);
+    }
+
     if (reconstruct == 1) 
     {
-      linearReconstruct(expSborder, SborderReconsL, SborderReconsR);
+      for( int d = 0; d < AMREX_SPACEDIM; ++d)
+      {
+        // Reconstruct the data at the cell edges
+        // This is a function that reconstructs the data at the cell edges, using the
+        // appropriate reconstruction method (e.g. linear, minmod, etc.)
+        
+        linearReconstruct(expSborder, SborderReconsL, SborderReconsR);
+      }
 
       SborderReconsL.FillBoundary(geom.periodicity());
       SborderReconsR.FillBoundary(geom.periodicity());
@@ -545,60 +577,61 @@ AmrLevelAdv::advance (Real time,
       amrex::FillDomainBoundary(SborderReconsL, geom, bc);
       amrex::FillDomainBoundary(SborderReconsR, geom, bc);
 
-      halfTimeStep(SborderReconsL, SborderReconsR, Gamma, dx[d], dt);
+      if(externalBCtype == gresho)
+      {
+        AMREX_ASSERT(AMREX_SPACEDIM => 2);
+        
+        // Apply Gresho boundary conditions (Dirichlet)
+        ApplyGreshoBC_2D(SborderReconsL, geom, Gamma);
+        ApplyGreshoBC_2D(SborderReconsR, geom, Gamma);
+      }
+
+      halfTimeStep(SborderReconsL, SborderReconsR, Gamma, dx[0], dt);
 
       for (MFIter mfi(Sborder); mfi.isValid(); ++mfi)
       {
     
-        const Box& bxNodal = mfi.nodaltilebox(d); //this extends the edges 
+        const Box& bxNodal = mfi.tilebox(); //this extends the edges 
         const auto& consArrReconsL = SborderReconsL.array(mfi);
         const auto& consArrReconsR = SborderReconsR.array(mfi);
         
-        const auto& fluxArr = fluxes[d].array(mfi);
-
-        getHLLCFluxRecon(bxNodal, fluxArr, consArrReconsL, consArrReconsR, Gamma, d);
+        
+        AMREX_D_TERM(
+          const auto& FfluxArr = fluxes[0].array(mfi);,
+          const auto& GfluxArr = fluxes[1].array(mfi);,
+          const auto& WfluxArr = fluxes[2].array(mfi);
+        );
+        
+        AMREX_D_TERM(
+          getExplicitRusanovFluxRecons(bxNodal, FfluxArr, consArrReconsL, consArrReconsR, Gamma, 0);, //last int is dim direction
+          getExplicitRusanovFluxRecons(bxNodal, GfluxArr, consArrReconsL, consArrReconsR, Gamma, 1);,
+          getExplicitRusanovFluxRecons(bxNodal, WfluxArr, consArrReconsL, consArrReconsR, Gamma, 2);
+        );
       }     
     }
 
-
-    for (MFIter mfi(Sborder); mfi.isValid(); ++mfi)
-    {
-      const Box& bxNodal = mfi.tilebox();
+    else{ //First order reconstruction
       
-      const auto& consArr = Sborder.array(mfi);
-      const auto& expArr = expSborder.array(mfi);
-      
-      AMREX_D_TERM(
-        const auto& FfluxArr = fluxes[0].array(mfi);,
-        const auto& GfluxArr = fluxes[1].array(mfi);,
-        const auto& WfluxArr = fluxes[2].array(mfi);
-      );
-      
-      AMREX_D_TERM(
-        getExplicitRusanovFlux(bxNodal, FfluxArr, consArr, Gamma, 0);, //last int is dim direction
-        getExplicitRusanovFlux(bxNodal, GfluxArr, consArr, Gamma, 1);,
-        getExplicitRusanovFlux(bxNodal, WfluxArr, consArr, Gamma, 2);
-      );
+      for (MFIter mfi(Sborder); mfi.isValid(); ++mfi)
+      {
+        const Box& bxNodal = mfi.tilebox();
+        
+        const auto& consArr = Sborder.array(mfi);
+        const auto& expArr = expSborder.array(mfi);
+        
+        AMREX_D_TERM(
+          const auto& FfluxArr = fluxes[0].array(mfi);,
+          const auto& GfluxArr = fluxes[1].array(mfi);,
+          const auto& WfluxArr = fluxes[2].array(mfi);
+        );
+        
+        AMREX_D_TERM(
+          getExplicitRusanovFlux(bxNodal, FfluxArr, consArr, Gamma, 0);, //last int is dim direction
+          getExplicitRusanovFlux(bxNodal, GfluxArr, consArr, Gamma, 1);,
+          getExplicitRusanovFlux(bxNodal, WfluxArr, consArr, Gamma, 2);
+        );
+      }
     }
-
-
-    // for(int d = 0; d < AMREX_SPACEDIM; ++d)
-    // {
-      
-    //   for (MFIter mfi(Sborder); mfi.isValid(); ++mfi)
-    //   {
-    //     const Box& bxNodal = mfi.nodaltilebox(d);
-        
-    //     const auto& consArr = Sborder.array(mfi);
-    //     const auto& expArr = expSborder.array(mfi);
-        
-    //     const auto& fluxArr = fluxes[d].array(mfi);
-
-    //     getExplicitRusanovFlux(bxNodal, fluxArr, consArr, Gamma, 0); //last int is dim direction
-    //   }
-      
-    // }
-  
       
     for (MFIter mfi(expSborder); mfi.isValid(); ++mfi)
     {
@@ -612,6 +645,7 @@ AmrLevelAdv::advance (Real time,
         const auto& GfluxArr = fluxes[1].array(mfi);,
         const auto& WfluxArr = fluxes[2].array(mfi);
       );
+
 
       ParallelFor(bx, ncomp, [=] AMREX_GPU_DEVICE (int i, int j, int k, int n) noexcept
       {
@@ -627,10 +661,11 @@ AmrLevelAdv::advance (Real time,
     }
     
     expSborder.FillBoundary(geom.periodicity());
-    //Sborder.FillBoundary(geom.periodicity());
-
-    auto bc = get_state_data(cons_Type).descriptor()->getBCs();
     FillDomainBoundary(expSborder, geom, bc);
+
+    Sborder.FillBoundary(geom.periodicity());
+    FillDomainBoundary(Sborder, geom, bc);
+
 
     if(do_reflux)
     {
@@ -651,7 +686,6 @@ AmrLevelAdv::advance (Real time,
       }
     }
 
-
     // Implicit update now begins ++++++++++++++++++++++++++++++++++
     
     Array<MultiFab, AMREX_SPACEDIM> enthOnFace;
@@ -659,9 +693,16 @@ AmrLevelAdv::advance (Real time,
 
     picardSborder.FillBoundary(geom.periodicity());
     FillDomainBoundary(picardSborder, geom, bcPicard);
-    
 
-    solvePicardVariables(Sborder, expSborder, picardSborder, Gamma, dt, geom, grids, dmap, bcPicard, finest_level, level);
+    if(externalBCtype == gresho)
+    {
+      AMREX_ASSERT(AMREX_SPACEDIM => 2);
+       
+      // Apply Gresho boundary conditions (Dirichlet)
+      ApplyGreshoBC_Picard(picardSborder, geom, Gamma);
+    }
+    
+    solvePicardVariables(Sborder, expSborder, picardSborder, Gamma, dt, geom, grids, dmap, bcPicard, finest_level, level, externalBCtype);
 
     picardSborder.FillBoundary(geom.periodicity());
     FillDomainBoundary(picardSborder, geom, bcPicard);
@@ -811,11 +852,20 @@ AmrLevelAdv::explicitAdvance(MultiFab& Sborder,
   FillPatcherFill(SborderReconsR, 0, NUM_STATE, NUM_GROW, time, cons_Type, 0);
 
 
+  if(externalBCtype == gresho)
+  {
+    AMREX_ASSERT(AMREX_SPACEDIM => 2);
+
+    // Apply Gresho boundary conditions (Dirichlet)
+    ApplyGreshoBC_2D(Sborder, geom, Gamma);
+  }
+  
   auto bc = get_state_data(cons_Type).descriptor()->getBCs();
   
-  for (int d = 0; d < amrex::SpaceDim ; d++)   
+  for (int d = 0; d < AMREX_SPACEDIM; d++)   
   {
-
+    //amrex::Print() << "Advancing in direction " << d << std::endl;
+    
     const int iOffset = ( d == 0 ? 1 : 0);
     const int jOffset = ( d == 1 ? 1 : 0);
     const int kOffset = ( d == 2 ? 1 : 0);
@@ -837,7 +887,7 @@ AmrLevelAdv::explicitAdvance(MultiFab& Sborder,
       for (MFIter mfi(Sborder); mfi.isValid(); ++mfi)
       {
     
-        const Box& bxNodal = mfi.nodaltilebox(d); //this extends the edges 
+        const Box& bxNodal = mfi.tilebox(); //this extends the edges 
         const auto& consArrReconsL = SborderReconsL.array(mfi);
         const auto& consArrReconsR = SborderReconsR.array(mfi);
         
@@ -854,25 +904,23 @@ AmrLevelAdv::explicitAdvance(MultiFab& Sborder,
       {
     
         const Box& bxNodal = mfi.nodaltilebox(d); //this extends the edges 
-        //const Box& bxNodal = mfi.tilebox().growHi(d,1);
-        //const Box& bxGrow = mfi.tilebox().growLo(d,NUM_GROW);
-        //const Box& bx = mfi.tilebox();
 
         // Indexable arrays for the data, and the directional flux
         // Based on the vertex-centred definition of the flux array, the
         // data array runs from e.g. [0,N] and the flux array from [0,N+1]
         const auto& consArr = Sborder.array(mfi);
-
         const auto& fluxArr = fluxes[d].array(mfi);
 
         getHLLCFlux(bxNodal, fluxArr, consArr, Gamma, d);
       }
     }
 
+
+
     // Now we have fluxes, we can update data
     for (MFIter mfi(Sborder); mfi.isValid(); ++mfi)
     {
-      const Box& bx = mfi.tilebox();
+      const Box& bx = mfi.validbox();
     
       // Indexable arrays for the data, and the directional flux
       // Based on the vertex-centred definition of the flux array, the
@@ -884,7 +932,21 @@ AmrLevelAdv::explicitAdvance(MultiFab& Sborder,
       {
 			  // Conservative update formula
 			  arr(i,j,k,n) = arr(i,j,k,n) - (dt / dx[d]) * (fluxArr(i+iOffset, j+jOffset, k+kOffset, n) - fluxArr(i,j,k,n));
+
+        // amrex::Print() << "Updating in direction " << d << " at (" << i << ", " << j << ", " << k << ") with n = " << n
+        //   << " flux = " << fluxArr(i+iOffset, j+jOffset, k+kOffset, n) - fluxArr(i,j,k,n) 
+        //   << " dt = " << dt 
+        //   << " dx[" << d << "] = " << dx[d] 
+        //   << std::endl;
 		  });
+
+      // ParallelFor(bx, [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept
+      // {
+      //   // Conservative update formula
+      //   amrex::Print() << "i = " << i << ", j = " << j << ", k = " << k << ", momY = " << arr(i,j,k,2) << std::endl;
+      // });
+
+
     }
     
     // We need to compute boundary conditions again after each update
@@ -898,21 +960,21 @@ AmrLevelAdv::explicitAdvance(MultiFab& Sborder,
       Real scaleFactor = dt;
       for(int scaledir = 0; scaledir < amrex::SpaceDim; ++scaledir)
       {
-	// Fluxes don't need scaling by dx[d]
-	if(scaledir == d)
-	{
-	  continue;
-	}
-	scaleFactor *= dx[scaledir];
+        // Fluxes don't need scaling by dx[d]
+        if(scaledir == d)
+        {
+          continue;
+        }
+        scaleFactor *= dx[scaledir];
       }
-      // The mult function automatically multiplies entries in a multifab by a scalar
-      // scaleFactor: The scalar to multiply by
-      // 0: The first data index in the multifab to multiply
-      // NUM_STATE:  The total number of data indices that will be multiplied
-      fluxes[d].mult(scaleFactor, 0, NUM_STATE);
+        // The mult function automatically multiplies entries in a multifab by a scalar
+        // scaleFactor: The scalar to multiply by
+        // 0: The first data index in the multifab to multiply
+        // NUM_STATE:  The total number of data indices that will be multiplied
+        fluxes[d].mult(scaleFactor, 0, NUM_STATE);
     }
   }
-  
+
 
   // The updated data is now copied to the S_new multifab.  This means
   // it is now accessible through the get_new_data command, and AMReX

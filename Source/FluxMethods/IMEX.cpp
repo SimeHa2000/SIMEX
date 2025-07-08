@@ -46,10 +46,59 @@ ParallelFor(flux_bx,[=] AMREX_GPU_DEVICE(int i, int j, int k)
     for(int n = 0; n <  AmrLevelAdv::NUM_STATE; ++n)
     {
         fluxArr(i,j,k,n) = 0.5 * (expEulerFluxR[n] + expEulerFluxL[n]) 
-                              - 0.5 * aMax * (consState_R[n] - consState_L[n]);
+                              - 0.5 * fabs(aMax) * (consState_R[n] - consState_L[n]);
     }
     });
 }
+
+template void getExplicitRusanovFluxRecons_dim<0>(const amrex::Box &bx, const amrex::Array4<amrex::Real> &fluxArr,
+    const amrex::Array4<amrex::Real> &consArrayReconsL, const amrex::Array4<amrex::Real> &consArrayReconsR, amrex::Real Gamma);
+
+template void getExplicitRusanovFluxRecons_dim<1>(const amrex::Box &bx, const amrex::Array4<amrex::Real> &fluxArr,
+    const amrex::Array4<amrex::Real> &consArrayReconsL, const amrex::Array4<amrex::Real> &consArrayReconsR, amrex::Real Gamma);
+
+template void getExplicitRusanovFluxRecons_dim<2>(const amrex::Box &bx, const amrex::Array4<amrex::Real> &fluxArr,
+    const amrex::Array4<amrex::Real> &consArrayReconsL, const amrex::Array4<amrex::Real> &consArrayReconsR, amrex::Real Gamma);
+
+template <int dir>
+void getExplicitRusanovFluxRecons_dim(const amrex::Box &bx, const amrex::Array4<amrex::Real> &fluxArr,
+    const amrex::Array4<amrex::Real> &consArrayReconsL, const amrex::Array4<amrex::Real> &consArrayReconsR, amrex::Real Gamma)
+{
+
+const int i_off = (dir == 0) ? 1 : 0;
+const int j_off = (dir == 1) ? 1 : 0;
+const int k_off = (dir == 2) ? 1 : 0;
+
+const auto &flux_bx = surroundingNodes(bx, dir);
+
+
+// Get the wave speed estimate (from Toro)
+ParallelFor(flux_bx,[=] AMREX_GPU_DEVICE(int i, int j, int k)
+{
+    amrex::Real aMax;
+
+    amrex::GpuArray<amrex::Real,  AmrLevelAdv::NUM_STATE> consState_L, consState_R;
+
+    for (int n = 0; n <  AmrLevelAdv::NUM_STATE; ++n)
+    {
+        consState_L[n] = consArrayReconsR(i-i_off, j-j_off, k-k_off, n);
+        consState_R[n] = consArrayReconsL(i, j, k, n);
+    }
+
+    aMax = amrex::max(consState_L[1 + dir] / consState_L[0], consState_R[1 + dir] / consState_R[0]);
+
+    const auto expEulerFluxL = getExplicitIMEXFlux<dir>(consState_L, Gamma);
+    const auto expEulerFluxR = getExplicitIMEXFlux<dir>(consState_R, Gamma);
+
+    // Get the fluxes
+    for(int n = 0; n <  AmrLevelAdv::NUM_STATE; ++n)
+    {
+        fluxArr(i,j,k,n) = 0.5 * (expEulerFluxR[n] + expEulerFluxL[n]) 
+                              - 0.5 * fabs(aMax) * (consState_R[n] - consState_L[n]);
+    }
+    });
+}
+
 
 void initialisePicardVars(const amrex::MultiFab &cons, const amrex::MultiFab &expCons, 
     amrex::MultiFab &picardVars, amrex::Real Gamma, amrex::Real dt,
@@ -94,7 +143,7 @@ void initialisePicardVars(const amrex::MultiFab &cons, const amrex::MultiFab &ex
 void solvePicardVariables(const amrex::MultiFab &cons, const amrex::MultiFab &expCons, 
                           amrex::MultiFab &picardVars, amrex::Real Gamma, amrex::Real dt,
                           const amrex::Geometry &geom, const amrex::BoxArray &grids ,const amrex::DistributionMapping &dmap,
-                          const amrex::Vector<amrex::BCRec> &bc, int finest_level, int amrlev)
+                          const amrex::Vector<amrex::BCRec> &bc, int finest_level, int amrlev, externalBC externalBCtype)
 {                           
     amrex::GpuArray<amrex::Real,AMREX_SPACEDIM> dx = geom.CellSizeArray();
 
@@ -126,7 +175,7 @@ void solvePicardVariables(const amrex::MultiFab &cons, const amrex::MultiFab &ex
     int verbose = 1;
     int bottom_verbose = 1;
     int max_iter = 200;
-    int max_fmg_iter = 0;     // of F-cycles before switching to V.  To do pure V-cycle, set to 0
+    int max_fmg_iter = 100;     // of F-cycles before switching to V.  To do pure V-cycle, set to 0
     int linop_maxorder = 1;
     int agglomeration = 0;    // Do agglomeration on AMR Level 0?
     int consolidation = 1; 
@@ -137,8 +186,8 @@ void solvePicardVariables(const amrex::MultiFab &cons, const amrex::MultiFab &ex
     // info.setMaxCoarseningLevel(max_coarsening_level);
     // info.setMaxSemicoarseningLevel(0);
 
-    const amrex::Real tol_rel = 1.e-8;
-    const amrex::Real tol_abs = 1.e-8;
+    const amrex::Real tol_rel = 1.e-12;
+    const amrex::Real tol_abs = 1.e-12;
 
     // The standed form of the equations is 
     // (A * alpha - B * ∇ • beta ∇) pressure = RHS 
@@ -164,14 +213,15 @@ void solvePicardVariables(const amrex::MultiFab &cons, const amrex::MultiFab &ex
         amrex::MultiFab::Copy(solution[amrlev], picardVars, 0, 0, 1, 1); //setting initial guess to pressure at t=n
         amrex::MultiFab::Copy(bcoef[amrlev], picardVars, 2+AMREX_SPACEDIM, 0, 1, 1); //set to enthalpy
         acoef[amrlev].setVal(1.0 / (Gamma - 1.0)); //set to 1.0
+        
         // apply boundary conditions to solution -- Does this need to be split into two loops?
         solution[amrlev].FillBoundary(geom.periodicity());
         amrex::FillDomainBoundary(solution[amrlev], geom, bc);
 
-        bcoef[amrlev].FillBoundary(geom.periodicity());
-        amrex::FillDomainBoundary(bcoef[amrlev], geom, bc);
+        // bcoef[amrlev].FillBoundary(geom.periodicity());
+        // amrex::FillDomainBoundary(bcoef[amrlev], geom, bc);
 
-        AMREX_ASSERT(!bcoef[amrlev].contains_nan());
+        // AMREX_ASSERT(!bcoef[amrlev].contains_nan());
 
         
         
@@ -180,13 +230,67 @@ void solvePicardVariables(const amrex::MultiFab &cons, const amrex::MultiFab &ex
 
         mlabec.setMaxOrder(2);
 
+        if(externalBCtype == transmissive)
+        {
+            mlabec.setDomainBC({AMREX_D_DECL(amrex::LinOpBCType::Dirichlet,
+                                            amrex::LinOpBCType::Dirichlet,
+                                            amrex::LinOpBCType::Dirichlet)},
+                               {AMREX_D_DECL(amrex::LinOpBCType::Dirichlet,
+                                            amrex::LinOpBCType::Dirichlet,
+                                            amrex::LinOpBCType::Dirichlet)});
+
+            // for problem with pure homogeneous Neumann BC, we could pass a nullptr
+            mlabec.setLevelBC(0, nullptr);
+        }
+
+        else if(externalBCtype == gresho)
+        {
         // This is a 3d problem with homogeneous Neumann BC
-        mlabec.setDomainBC({AMREX_D_DECL(amrex::LinOpBCType::Neumann,
-                                            amrex::LinOpBCType::Neumann,
-                                            amrex::LinOpBCType::Neumann)},
-                            {AMREX_D_DECL(amrex::LinOpBCType::Neumann,
-                                            amrex::LinOpBCType::Neumann,
-                                            amrex::LinOpBCType::Neumann)});
+            mlabec.setDomainBC({AMREX_D_DECL(amrex::LinOpBCType::Dirichlet,
+                                            amrex::LinOpBCType::Dirichlet,
+                                            amrex::LinOpBCType::Dirichlet)},
+                            {AMREX_D_DECL(amrex::LinOpBCType::Dirichlet,
+                                            amrex::LinOpBCType::Dirichlet,
+                                            amrex::LinOpBCType::Dirichlet)});
+            
+            
+            amrex::Real rho = 1.0;
+            amrex::Real M; // Mach number
+                                            
+            amrex::MultiFab dirichlet_bc(grids, dmap, 1, 2);
+            dirichlet_bc.setVal(0.0);
+        
+            //Fill in the ghost cells
+            const amrex::Box& domain_box = geom.Domain();
+
+            amrex::ParmParse pp("init");
+            pp.get("rho", rho);
+            pp.get("MachNumber", M);
+        
+            amrex::Real p_0 = rho/(Gamma * M * M);
+        
+            amrex::Real pressureBC = p_0 - 2.0 + 4.0*log(2.0);
+        
+            for (amrex::MFIter mfi(dirichlet_bc); mfi.isValid(); ++mfi)
+            {
+                const amrex::Box& bx = mfi.validbox();
+                const auto& arr = dirichlet_bc.array(mfi);
+        
+                const amrex::Box& domain = geom.Domain();
+        
+                amrex::ParallelFor(dirichlet_bc[mfi].box(), [=] AMREX_GPU_DEVICE(int i, int j, int k) 
+                {
+                    // only setting cells on the boundary and not inside the domain
+                    if (!domain.contains(amrex::IntVect(AMREX_D_DECL(i,j,k)))) 
+                        {
+                            arr(i,j,k,0) = pressureBC;
+                        }
+                    
+                });
+            }
+        
+            mlabec.setLevelBC(0, &dirichlet_bc);
+        }
 
         int ref_ratio = 2;
 
@@ -195,9 +299,6 @@ void solvePicardVariables(const amrex::MultiFab &cons, const amrex::MultiFab &ex
                 mlabec.setCoarseFineBC(&solution[amrlev-1], ref_ratio);
         }
         
-
-        // for problem with pure homogeneous Neumann BC, we could pass a nullptr
-        mlabec.setLevelBC(0, nullptr);
 
         mlabec.setScalars(Ascalar, Bscalar);
 
@@ -240,10 +341,14 @@ void solvePicardVariables(const amrex::MultiFab &cons, const amrex::MultiFab &ex
 
         // mlabec.setBCoeffs(0, amrex::GetArrOfConstPtrs(face_enthalpy));
 
-
         amrex::MLMG mlmg(mlabec);
-        //amrex::MLMG::BottomSolver::hypre; // use hypre as the bottom solver
-        //mlmg.setBottomSolver(amrex::MLMG::BottomSolver::hypre);
+
+        if(AMREX_SPACEDIM >= 2)
+        {
+            //amrex::MLMG::BottomSolver::hypre; // use hypre as the bottom solver
+            mlmg.setBottomSolver(amrex::MLMG::BottomSolver::hypre);
+        }
+
         mlmg.setMaxIter(max_iter);
         mlmg.setMaxFmgIter(max_fmg_iter);
         mlmg.setVerbose(verbose);

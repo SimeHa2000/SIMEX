@@ -8,10 +8,10 @@ geometry.is_periodic =  0  0  0
 geometry.coord_sys   =  0       # 0 => cart
 geometry.prob_lo     =  0.0  0.0  0.0 
 geometry.prob_hi     =  1.0  1.0  1.0
-amr.n_cell           =  200   200   200
+amr.n_cell           =  400   400   400
 
 # TIME STEP CONTROL
-adv.cfl            = 0.8     # cfl number for hyperbolic system
+adv.cfl            = 0.3     # cfl number for hyperbolic system
 
 # VERBOSITY
 adv.v              = 1       # verbosity in Adv
@@ -23,7 +23,7 @@ amr.max_level       = 0       # maximum level number allowed
 amr.ref_ratio       = 2 2 2 2 # refinement ratio
 amr.regrid_int      = 2       # how often to regrid
 amr.blocking_factor = 8       # block factor in grid generation
-amr.max_grid_size   = 40
+amr.max_grid_size   = 200
 
 # CHECKPOINT FILES
 amr.checkpoint_files_output = 0     # 0 will disable checkpoint files
@@ -39,9 +39,10 @@ amr.plot_file = output/test1/test1_HLLC_plt
 
 # Numerical method 
 num.method = HLLC
-num.reconstruction = 1  # 0 => constant reconstruction, 1 => linear reconstruction
+num.reconstruction = 0   # 0 => constant reconstruction, 1 => linear reconstruction
+num.limiter = 0   # 0 => vanLeer,  1 => MinMod
 
-imex.dt_acoustic_end = 0.01
+imex.dt_acoustic_end = 0.1
 
 # Riemann Problem initial conditions 
 init.rhoL = 1.0
@@ -61,3 +62,7 @@ prob.adiabatic = 1.4
 # ERROR TAGGING
 tagging.phierr =  1.01  1.1   1.5
 tagging.max_phierr_lev = 10
+
+hypre.hypre_solver = GMRES
+hypre.hypre_preconditioner = BoomerAMG
+hypre.bamg_verbose = 2

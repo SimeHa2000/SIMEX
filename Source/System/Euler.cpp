@@ -142,7 +142,6 @@ amrex::Real getMaxWaveSpeed(const amrex::MultiFab &S_new, const amrex::Real Gamm
                     velMax = wave_speed;
                 }
 
-
             });
     }
     return velMax;
@@ -209,6 +208,8 @@ amrex::GpuArray<amrex::Real,  AmrLevelAdv::NUM_STATE> getExplicitIMEXFlux(amrex:
     AMREX_D_TERM(flux[1] = cons[1] * cons[1 + dir] / rho;, 
                  flux[2] = cons[2] * cons[1 + dir] / rho;,
                  flux[3] = cons[3] * cons[1 + dir] / rho;);
+
+                 
 
     amrex::Real vMag = AMREX_D_TERM(prims[1] * prims[1], +prims[2] * prims[2], 
                                     +prims[3] * prims[3]);

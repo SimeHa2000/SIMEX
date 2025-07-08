@@ -91,7 +91,26 @@ void getHLLCStarState(amrex::GpuArray<amrex::Real, AmrLevelAdv:: AmrLevelAdv::NU
 
     consHLLCStar[0]       = A;
     //consHLLCStar[1] = A * primsK[1];
-    consHLLCStar[1 + dir] = A * Sstar;
+
+    //TODO: Make this 3D compatible
+    if(dir==0)
+    {
+        consHLLCStar[1] = A * Sstar;
+        consHLLCStar[2] = A * primsK[2];
+    }
+    else if(dir==1)
+    {
+        consHLLCStar[1] = A * primsK[1];
+        consHLLCStar[2] = A * Sstar;
+    }
+    
+    // AMREX_D_TERM(
+    //     consHLLCStar[1] = A*primsK[1];,
+    //     consHLLCStar[2] = A*primsK[1];,
+    //     consHLLCStar[3] = A*primsK[1];
+    // );
+
+    //consHLLCStar[1 + dir] *= Sstar;
 
     const amrex::Real denominator = rhoK * (Sstar - uK);
 
@@ -136,8 +155,6 @@ void getHLLCFlux_dim(const amrex::Box &bx, const amrex::Array4<amrex::Real> &flu
                 consState_R[n] = consArray(i, j, k, n);
             }
 
-            //amrex::Print() << "at i = " << i << " j = " << j << "  momY_L = " << consState_L[2] << "  momY_R = " << consState_R[2] << "  in dir = " << dir << std::endl; 
-
             getSEstimatesPlus<dir>(speed_L, speed_R, Sstar, consState_L, consState_R, Gamma);
 
             // Get the fluxes
@@ -149,6 +166,7 @@ void getHLLCFlux_dim(const amrex::Box &bx, const amrex::Array4<amrex::Real> &flu
                 {
                     fluxArr(i, j, k, n) = eulerFluxL[n];
                 }
+
             }
 
             else if (speed_L < 0 && 0 <= Sstar)
@@ -163,6 +181,9 @@ void getHLLCFlux_dim(const amrex::Box &bx, const amrex::Array4<amrex::Real> &flu
                     fluxArr(i, j, k, n)
                         = eulerFluxL[n] + speed_L * (consHLLCStarL[n] - consState_L[n]);
                 }
+                // amrex::Print() << "consHLLStarL: " << consHLLCStarL[2]  << std::endl;
+                // amrex::Print() << "consState_L: " << consState_L[2] << std::endl;
+                // amrex::Print() << "Euler FLux 2: " << (consHLLCStarL[2] - consState_L[2]) << std::endl;
             }
 
             else if (Sstar < 0 && 0 <= speed_R)
@@ -177,6 +198,7 @@ void getHLLCFlux_dim(const amrex::Box &bx, const amrex::Array4<amrex::Real> &flu
                     fluxArr(i, j, k, n)
                         = eulerFluxR[n] + speed_R * (consHLLCStarR[n] - consState_R[n]);
                 }
+
             }
 
             else if (0 >= speed_R)
@@ -187,7 +209,10 @@ void getHLLCFlux_dim(const amrex::Box &bx, const amrex::Array4<amrex::Real> &flu
                 {
                     fluxArr(i, j, k, n) = eulerFluxR[n];
                 }
+    
             }
+
+            // amrex::Print() << "Euler FLux final: " << fluxArr(i, j, k, 2) << std::endl;
 
             //TODO: find this error and fix before doing 3D
             // if (dir == 0){
@@ -233,9 +258,7 @@ void getHLLCFluxRecon_dim(const amrex::Box &bx, const amrex::Array4<amrex::Real>
             {
                 consState_L[n] = consArrayReconsR(i-i_off, j-j_off, k-k_off, n);
                 consState_R[n] = consArrayReconsL(i, j, k, n);
-            }
-
-            //amrex::Print() << "at i = " << i << " j = " << j << "  momY_L = " << consState_L[2] << "  momY_R = " << consState_R[2] << "  in dir = " << dir << std::endl; 
+            } 
 
             getSEstimatesPlus<dir>(speed_L, speed_R, Sstar, consState_L, consState_R, Gamma);
 

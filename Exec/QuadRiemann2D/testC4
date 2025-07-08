@@ -1,5 +1,5 @@
 # ------------------  INPUTS TO MAIN PROGRAM  -------------------
-max_step = 20000
+max_step = 50000
 stop_time = 0.25
 Gamma = 1.4
 
@@ -8,10 +8,10 @@ geometry.is_periodic =  0  0  0
 geometry.coord_sys   =  0       # 0 => cart
 geometry.prob_lo     =  0.0  0.0  0.0 
 geometry.prob_hi     =  1.0  1.0  1.0
-amr.n_cell           =  256   256   256
+amr.n_cell           =  512   512   256
 
 # TIME STEP CONTROL
-adv.cfl            = 0.4     # cfl number for hyperbolic system
+adv.cfl            = 0.25     # cfl number for hyperbolic system
 
 # VERBOSITY
 adv.v              = 1       # verbosity in Adv
@@ -22,8 +22,8 @@ amr.v              = 1       # verbosity in Amr
 amr.max_level       = 0       # maximum level number allowed
 amr.ref_ratio       = 2 2 2 2 # refinement ratio
 amr.regrid_int      = 2       # how often to regrid
-amr.blocking_factor = 8       # block factor in grid generation
-amr.max_grid_size   = 64
+amr.blocking_factor = 16       # block factor in grid generation
+amr.max_grid_size   = 512
 
 # CHECKPOINT FILES
 amr.checkpoint_files_output = 0     # 0 will disable checkpoint files
@@ -33,13 +33,16 @@ amr.check_int               = 1    # number of timesteps between checkpoints
 # PLOTFILES
 amr.plot_files_output = 1      # 0 will disable plot files
 #amr.plot_file         = plt    # root name of plot file
-amr.plot_int          = 50     # number of timesteps between plot files
-amr.plot_file = output/testC4/testC4_IMEX_AMR_plt
+#amr.plot_int          = 1     # number of timesteps between plot files
+amr.plot_file = output/testC4/testC4_HLLCo2_plt
 
 # Numerical method 
-num.method = IMEX
+num.method = HLLC
 
-imex.dt_acoustic_end = 0.05
+num.reconstruction = 1  # 0 => constant reconstruction, 1 => linear reconstruction
+num.limiter = 0    # 0 => vanLeer, 1 => minmod
+
+imex.dt_acoustic_end = 0.00
 
 # Riemann Problem initial conditions 
 init.axPosX = 0.5
@@ -79,5 +82,5 @@ tagging.phigrad = 0.01 0.01
 tagging.max_phigrad_lev = 10
 
 hypre.hypre_solver = GMRES
-hypre.hypre_preconditioner = BoomerAMG
-hypre.bamg_verbose = 2
+#hypre.hypre_preconditioner = BoomerAMG
+hypre.bamg_verbose = 0

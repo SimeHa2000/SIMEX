@@ -1,5 +1,5 @@
 # ------------------  INPUTS TO MAIN PROGRAM  -------------------
-max_step = 2000
+max_step = 20000
 stop_time = 0.25
 Gamma = 1.4
 
@@ -8,7 +8,7 @@ geometry.is_periodic =  0  0  0
 geometry.coord_sys   =  0       # 0 => cart
 geometry.prob_lo     =  0.0  0.0  0.0 
 geometry.prob_hi     =  1.0  1.0  1.0
-amr.n_cell           =  256   256   256
+amr.n_cell           =  200   200   32
 
 # TIME STEP CONTROL
 adv.cfl            = 0.5     # cfl number for hyperbolic system
@@ -23,7 +23,7 @@ amr.max_level       = 0       # maximum level number allowed
 amr.ref_ratio       = 2 2 2 2 # refinement ratio
 amr.regrid_int      = 2       # how often to regrid
 amr.blocking_factor = 8       # block factor in grid generation
-amr.max_grid_size   = 32
+amr.max_grid_size   = 40
 
 # CHECKPOINT FILES
 amr.checkpoint_files_output = 0     # 0 will disable checkpoint files
@@ -33,16 +33,19 @@ amr.check_int               = 1    # number of timesteps between checkpoints
 # PLOTFILES
 amr.plot_files_output = 1      # 0 will disable plot files
 #amr.plot_file         = plt    # root name of plot file
-amr.plot_int          = 50     # number of timesteps between plot files
-amr.plot_file = output/test1/test1_AMR_plt
+#amr.plot_int          = 50     # number of timesteps between plot files
+amr.plot_file = output/test1/test1_HLLC_plt
 
 # Numerical method 
-num.method = IMEX
+num.method = HLLC
+
+num.reconstruction = 1  # 0 => constant reconstruction, 1 => linear reconstruction
+num.limiter = 0    # 0 => vanLeer, 1 => minmod
 
 imex.dt_acoustic_end = 0.05
 
 # Riemann Problem initial conditions 
-init.discontinuityAxis = 1   # 0 => x, 1 => y 2 => diagonal
+init.discontinuityAxis =    # 0 => x, 1 => y 2 => diagonal
 
 init.rhoL = 1.0
 init.uL = 0.0
@@ -64,8 +67,8 @@ prob.adiabatic = 1.4
 tagging.phierr =  1.0  1.0   1.5
 tagging.max_phierr_lev = 0 
 tagging.phigrad = 0.05 0.05
-tagging.max_phigrad_lev = 10
+#tagging.max_phigrad_lev = 10
 
 hypre.hypre_solver = GMRES
 #hypre.hypre_preconditioner = BoomerAMG
-hypre.bamg_verbose = 2
+#hypre.bamg_verbose = 2

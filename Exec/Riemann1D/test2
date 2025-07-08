@@ -8,10 +8,10 @@ geometry.is_periodic =  0  0  0
 geometry.coord_sys   =  0       # 0 => cart
 geometry.prob_lo     =  0.0  0.0  0.0 
 geometry.prob_hi     =  1.0  1.0  1.0
-amr.n_cell           =  256   256   256
+amr.n_cell           =  200   200   200
 
 # TIME STEP CONTROL
-adv.cfl            = 0.8     # cfl number for hyperbolic system
+adv.cfl            = 0.2     # cfl number for hyperbolic system
 
 # VERBOSITY
 adv.v              = 1       # verbosity in Adv
@@ -39,8 +39,9 @@ amr.plot_file = output/test1/test2_IMEX_plt
 
 # Numerical method 
 num.method = IMEX
+num.reconstruction = 1  # 0 => constant reconstruction, 1 => linear reconstruction
 
-imex.dt_acoustic_end = 0.01
+imex.dt_acoustic_end = 0.05
 
 # Riemann Problem initial conditions 
 init.rhoL = 1.0

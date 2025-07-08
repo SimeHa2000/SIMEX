@@ -9,6 +9,7 @@
 #include <AMReX_BCUtil.H>
 
 #include "method.H"
+#include "BoundaryConditions.H"
 
 
 #ifdef AMREX_PARTICLES
@@ -267,6 +268,8 @@ protected:
 
     static method numMethod;
     static int reconstruct;
+
+    static externalBC externalBCtype;
                         
 
 

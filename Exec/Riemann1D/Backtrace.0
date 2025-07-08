@@ -1,30 +1,14 @@
- 0: amrex::BLBackTrace::print_backtrace_info(__sFILE*) (in main1d.gnu.DEBUG.MPI.ex) (AMReX_BLBackTrace.cpp:203)
+ 0: amrex::BLBackTrace::print_backtrace_info(__sFILE*) (in main1d.gnu.MPI.ex) (AMReX_BLBackTrace.cpp:203)
 
- 1: amrex::BLBackTrace::handler(int) (in main1d.gnu.DEBUG.MPI.ex) (AMReX_BLBackTrace.cpp:99)
+ 1: amrex::BLBackTrace::handler(int) (in main1d.gnu.MPI.ex) (AMReX_BLBackTrace.cpp:101)
 
- 2: amrex::ParallelDescriptor::Abort(int, bool) (in main1d.gnu.DEBUG.MPI.ex) (AMReX_ParallelDescriptor.cpp:220)
+ 2: _sigtramp (in libsystem_platform.dylib) + 29
 
- 3: amrex::Error_host(char const*, char const*) (in main1d.gnu.DEBUG.MPI.ex) (AMReX.cpp:0)
+ 4: amrex::Amr::timeStep(int, double, int, int, double) (in main1d.gnu.MPI.ex) (AMReX_Amr.cpp:0)
 
- 4: amrex::Abort(std::__1::basic_string<char, std::__1::char_traits<char>, std::__1::allocator<char>> const&) (in main1d.gnu.DEBUG.MPI.ex) (AMReX.cpp:228)
+ 5: amrex::Amr::coarseTimeStep(double) (in main1d.gnu.MPI.ex) (AMReX_Amr.cpp:2135)
 
- 5: amrex::Array4<double>::index_assert(int, int, int, int) const (in main1d.gnu.DEBUG.MPI.ex) (AMReX_Array4.H:279)
+ 6: main (in main1d.gnu.MPI.ex) (main.cpp:52)
 
- 6: void getHLLCFluxRecon_dim<0>(amrex::BoxND<1> const&, amrex::Array4<double> const&, amrex::Array4<double> const&, amrex::Array4<double> const&, double)::'lambda'(int, int, int)::operator()(int, int, int) const (in main1d.gnu.DEBUG.MPI.ex) (HLLC.cpp:234)
-
- 7: void amrex::ParallelFor<void getHLLCFluxRecon_dim<0>(amrex::BoxND<1> const&, amrex::Array4<double> const&, amrex::Array4<double> const&, amrex::Array4<double> const&, double)::'lambda'(int, int, int), 1>(amrex::BoxND<1> const&, void getHLLCFluxRecon_dim<0>(amrex::BoxND<1> const&, amrex::Array4<double> const&, amrex::Array4<double> const&, amrex::Array4<double> const&, double)::'lambda'(int, int, int) const&) (in main1d.gnu.DEBUG.MPI.ex) (AMReX_GpuLaunchFunctsC.H:291)
-
- 8: void getHLLCFluxRecon_dim<0>(amrex::BoxND<1> const&, amrex::Array4<double> const&, amrex::Array4<double> const&, amrex::Array4<double> const&, double) (in main1d.gnu.DEBUG.MPI.ex) (HLLC.cpp:298)
-
- 9: AmrLevelAdv::explicitAdvance(amrex::MultiFab&, amrex::MultiFab&, std::__1::array<amrex::MultiFab, 1ul>&, double, amrex::GpuArray<double, 1u>, double) (in main1d.gnu.DEBUG.MPI.ex) (AmrLevelAdv.cpp:816)
-
-10: AmrLevelAdv::advance(double, double, int, int) (in main1d.gnu.DEBUG.MPI.ex) (AmrLevelAdv.cpp:511)
-
-11: amrex::Amr::timeStep(int, double, int, int, double) (in main1d.gnu.DEBUG.MPI.ex) (AMReX_Amr.cpp:2024)
-
-12: amrex::Amr::coarseTimeStep(double) (in main1d.gnu.DEBUG.MPI.ex) (AMReX_Amr.cpp:2132)
-
-13: main (in main1d.gnu.DEBUG.MPI.ex) (main.cpp:60)
-
-14: start (in dyld) + 1909
+ 7: start (in dyld) + 1909
 

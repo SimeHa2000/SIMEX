@@ -14,7 +14,7 @@ VPATH_LOCATIONS   += $(Blocs) $(PROB_SRC)
 # accurate line information, without optimising out variables.
 # Additionally, additional bounds checking is implemented in AMReX's
 # debug mode
-DEBUG      = TRUE
+DEBUG      = FALSE
 #DEBUG      = FALSE
 
 # Make sure AMReX doesn't complain about there being no probin file
