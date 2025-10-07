@@ -1,0 +1,73 @@
+# ------------------  INPUTS TO MAIN PROGRAM  -------------------
+max_step = 1000000  # maximum number of time steps
+stop_time = 1596.8
+Gamma = 1.4
+
+# PROBLEM SIZE & GEOMETRY
+geometry.is_periodic =  0  0  0
+geometry.coord_sys   =  0       # 0 => cart
+geometry.prob_lo     =  0  -20  0 
+geometry.prob_hi     =  300  20  0
+amr.n_cell           =  200   50   0
+
+# TIME STEP CONTROL
+adv.cfl            = 0.4     # cfl number for hyperbolic system
+
+# VERBOSITY
+adv.v              = 1       # verbosity in Adv
+amr.v              = 1       # verbosity in Amr
+#amr.grid_log         = grdlog  # name of grid logging file
+
+# REFINEMENT / REGRIDDING
+amr.max_level       = 0       # maximum level number allowed
+amr.ref_ratio       = 2 2 2 2 # refinement ratio
+amr.regrid_int      = 2       # how often to regrid
+amr.blocking_factor = 2       # block factor in grid generation
+amr.max_grid_size   = 50
+
+# CHECKPOINT FILES
+amr.checkpoint_files_output = 0     # 0 will disable checkpoint files
+amr.check_file              = chk   # root name of checkpoint file
+amr.check_int               = 1    # number of timesteps between checkpoints
+
+# PLOTFILES
+amr.plot_files_output = 1      # 0 will disable plot files
+#amr.plot_file         = plt    # root name of plot file
+amr.plot_int          = 50     # number of timesteps between plot files
+amr.plot_file = output/CompressibleMixingLayer/CompressibleMixingLayer_plt
+
+# Numerical method 
+num.method = HLLC
+
+num.reconstruction = 1  # 0 => constant reconstruction, 1 => linear reconstruction
+num.limiter = 0    # 0 => vanLeer, 1 => minmod
+num.externalBC = compressibleMixingLayer  # transmissive, gresho, compressibleMixingLayer
+num.viscous = 1 # 0 => no viscous terms, 1 => include viscous terms
+
+imex.dt_acoustic_end = 0.0
+
+# Riemann Problem initial conditions 
+init.rho0 = 1.0
+init.u0_negative = 0.25
+init.u0_positive = 0.5
+init.v0 = 0.0
+init.p0 = 1/1.4
+
+
+# TRACER PARTICLES
+adv.do_tracers = 0
+
+# PROBLEM-SPECIFIC PARAMETERS
+prob.adiabatic = 1.4
+prob.dynamicVisc = 0.001
+
+# ERROR TAGGING
+tagging.phierr =  1.0  1.0   1.5
+tagging.max_phierr_lev = 0 
+tagging.phigrad = 0.01 0.01
+tagging.max_phigrad_lev = 10
+
+hypre.hypre_solver = GMRES
+
+#hypre.hypre_preconditioner = BoomerAMG
+hypre.bamg_verbose = 0
