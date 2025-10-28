@@ -34,4 +34,7 @@ amrex::GpuArray<amrex::Real, AmrLevelAdv::NUM_STATE>
 getExplicitIMEXFlux(amrex::GpuArray<amrex::Real, AmrLevelAdv::NUM_STATE> &cons,
                     amrex::Real                                           Gamma);
 
+amrex::Real getTemperature(const amrex::Real rho, amrex::Real pressure, amrex::Real gasConstant);
+amrex::Real getTemperature(const amrex::Array4<const amrex::Real> &cons, int i, int j, int k, amrex::Real Gamma, amrex::Real gasConstant);
+
 #endif

@@ -1,0 +1,20 @@
+ 0: amrex::BLBackTrace::print_backtrace_info(__sFILE*) (in main1d.gnu.DEBUG.MPI.ex) (AMReX_BLBackTrace.cpp:203)
+
+ 1: amrex::BLBackTrace::handler(int) (in main1d.gnu.DEBUG.MPI.ex) (AMReX_BLBackTrace.cpp:99)
+
+ 2: amrex::ParallelDescriptor::Abort(int, bool) (in main1d.gnu.DEBUG.MPI.ex) (AMReX_ParallelDescriptor.cpp:220)
+
+ 3: amrex::Assert_host(char const*, char const*, int, char const*) (in main1d.gnu.DEBUG.MPI.ex) (AMReX.cpp:0)
+
+ 4: amrex::Vector<amrex::StateData, std::__1::allocator<amrex::StateData>>::operator[](unsigned long) (in main1d.gnu.DEBUG.MPI.ex) (AMReX_Vector.H:35)
+
+ 5: AmrLevelAdv::advance(double, double, int, int) (in main1d.gnu.DEBUG.MPI.ex) (AmrLevelAdv.cpp:449)
+
+ 6: amrex::Amr::timeStep(int, double, int, int, double) (in main1d.gnu.DEBUG.MPI.ex) (AMReX_Amr.cpp:2024)
+
+ 7: amrex::Amr::coarseTimeStep(double) (in main1d.gnu.DEBUG.MPI.ex) (AMReX_Amr.cpp:2132)
+
+ 8: main (in main1d.gnu.DEBUG.MPI.ex) (main.cpp:60)
+
+ 9: start (in dyld) + 1909
+

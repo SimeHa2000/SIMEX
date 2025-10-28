@@ -6,8 +6,8 @@ CEXE_headers += FluxMethods/HLLC.H FluxMethods/IMEX.H FluxMethods/Reconstruction
 CEXE_sources += FluxMethods/HLLC.cpp FluxMethods/IMEX.cpp FluxMethods/Reconstruction.cpp
 
 #System
-CEXE_headers += System/Euler.H 
-CEXE_sources += System/Euler.cpp 
+CEXE_headers += System/Euler.H System/Viscous.H
+CEXE_sources += System/Euler.cpp System/Viscous.cpp
 
 #Src_K
 CEXE_headers += Src_K/Adv_K.H Src_K/flux_$(DIM)d_K.H Src_K/slope_K.H Src_K/tagging_K.H

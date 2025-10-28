@@ -8,10 +8,10 @@ geometry.is_periodic =  0  0  0
 geometry.coord_sys   =  0       # 0 => cart
 geometry.prob_lo     =  0.0  0.0  0.0 
 geometry.prob_hi     =  1.0  1.0  1.0
-amr.n_cell           =  64   64   64
+amr.n_cell           =  256   256   64
 
 # TIME STEP CONTROL
-adv.cfl            = 0.2     # cfl number for hyperbolic system
+adv.cfl            = 0.4     # cfl number for hyperbolic system
 
 # VERBOSITY
 adv.v              = 1       # verbosity in Adv
@@ -37,11 +37,14 @@ amr.plot_files_output = 1      # 0 will disable plot files
 amr.plot_file = output/testC5/testC5_plt
 
 # Numerical method 
-num.method = HLLC
+num.method = HLLC # HLLC, IMEX
+
 num.reconstruction = 1  # 0 => constant reconstruction, 1 => linear reconstruction
 num.limiter = 0    # 0 => vanLeer, 1 => minmod
+num.externalBC = transmissive  # transmissive, gresho
+num.viscous = 0 # 0 => no viscous terms, 1 => viscous terms included
 
-imex.dt_acoustic_end = 0.05
+imex.dt_acoustic_end = 0.00
 
 # Riemann Problem initial conditions 
 init.axPosX = 0.5

@@ -12,3 +12,4 @@ Exec/IsentropicVortex/inputs_stat
 __*
 .vscode
 *.png
+tmp_build_dir

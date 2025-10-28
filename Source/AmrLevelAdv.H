@@ -28,6 +28,7 @@
 
 enum StateType {cons_Type = 0,
                 picard_Type = 1,
+                //viscous_Type = 2,
                 NUM_STATE_TYPE };
 
 /**
@@ -268,6 +269,7 @@ protected:
 
     static method numMethod;
     static int reconstruct;
+    static int viscous;
 
     static externalBC externalBCtype;
                         

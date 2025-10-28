@@ -22,18 +22,28 @@ template <int dir>
 void halfTimeStep_dim(amrex::MultiFab &SborderReconsL, amrex::MultiFab &SborderReconsR, amrex::Real Gamma, amrex::Real &dx, amrex::Real dt);
 
 AMREX_FORCE_INLINE
-void linearReconstruct(amrex::MultiFab &Sborder, amrex::MultiFab &SborderReconsL, amrex::MultiFab &SborderReconsR)
+void linearReconstruct(amrex::MultiFab &Sborder, amrex::MultiFab &SborderReconsL, amrex::MultiFab &SborderReconsR, int dir)
 {
-    linearReconstruct_dim<0>(Sborder, SborderReconsL, SborderReconsR);
+    if (dir == 0)
+    {
+        linearReconstruct_dim<0>(Sborder, SborderReconsL, SborderReconsR);
+    }
 
     #if AMREX_SPACEDIM >= 2
+    else if (dir == 1)
+    {
         linearReconstruct_dim<1>(Sborder, SborderReconsL, SborderReconsR);
+    }
     #endif
 
     #if AMREX_SPACEDIM == 3
+    else
+    {
         linearReconstruct_dim<2>(Sborder, SborderReconsL, SborderReconsR);
+    }
     #endif
 }
+
 
 AMREX_FORCE_INLINE
 void halfTimeStep(amrex::MultiFab &SborderReconsL, amrex::MultiFab &SborderReconsR, amrex::Real Gamma, amrex::Real &dx, amrex::Real dt)

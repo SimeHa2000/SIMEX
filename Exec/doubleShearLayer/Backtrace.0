@@ -1,0 +1,8 @@
+ 0: amrex::BLBackTrace::print_backtrace_info(__sFILE*) (in main2d.gnu.MPI.ex) (AMReX_BLBackTrace.cpp:203)
+
+ 1: amrex::BLBackTrace::handler(int) (in main2d.gnu.MPI.ex) (AMReX_BLBackTrace.cpp:101)
+
+ 2: main (in main2d.gnu.MPI.ex) (main.cpp:48)
+
+ 3: start (in dyld) + 1909
+

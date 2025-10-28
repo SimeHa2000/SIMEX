@@ -166,7 +166,6 @@ void getHLLCFlux_dim(const amrex::Box &bx, const amrex::Array4<amrex::Real> &flu
                 {
                     fluxArr(i, j, k, n) = eulerFluxL[n];
                 }
-
             }
 
             else if (speed_L < 0 && 0 <= Sstar)

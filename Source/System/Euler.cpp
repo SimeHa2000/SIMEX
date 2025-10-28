@@ -220,3 +220,20 @@ amrex::GpuArray<amrex::Real,  AmrLevelAdv::NUM_STATE> getExplicitIMEXFlux(amrex:
     
     return flux;
 }
+
+
+amrex::Real getTemperature(const amrex::Real rho, amrex::Real pressure, amrex::Real gasConstant)
+{
+    return pressure / (rho * gasConstant);
+}
+
+amrex::Real getTemperature(const amrex::Array4<const amrex::Real> &cons, int i, int j, int k, amrex::Real Gamma, amrex::Real gasConstant)
+{
+    ConsToPrim(cons, Gamma, i, j, k);
+
+    amrex::Real rho = cons(i, j, k, 0);
+    amrex::Real pressure = cons(i, j, k, 1 + AMREX_SPACEDIM);
+    amrex::Real temperature = pressure / (rho * gasConstant);
+
+    return temperature;
+}

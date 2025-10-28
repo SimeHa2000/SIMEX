@@ -9,7 +9,10 @@
 enum externalBC 
 {
     transmissive,
-    gresho
+    gresho,
+    compressibleMixingLayer,
+    periodic,
+    transXperY
 };
 
 inline externalBC externalBCNameString(const std::string &name)
@@ -18,6 +21,12 @@ inline externalBC externalBCNameString(const std::string &name)
         return transmissive;
     else if (name == "gresho")
         return gresho;
+    else if (name == "compressibleMixingLayer")
+        return compressibleMixingLayer;
+    else if (name == "periodic")
+        return periodic;
+    else if (name == "transmissiveXperiodicY")
+        return transXperY;
     else
     {
         amrex::Abort("Invalid boundary conditions \"" + name
@@ -30,5 +39,8 @@ inline externalBC externalBCNameString(const std::string &name)
 void ApplyDirichletBC_2D(amrex::MultiFab& mf, const amrex::Geometry& geom, amrex::Real bc_value);
 void ApplyGreshoBC_2D(amrex::MultiFab& mf, const amrex::Geometry& geom, amrex::Real Gamma);
 void ApplyGreshoBC_Picard(amrex::MultiFab& mf, const amrex::Geometry& geom, amrex::Real Gamma);
+
+amrex::Real initDelta(amrex::Real y, amrex::Real time);
+void CompressibleMixingLayer_BC(amrex::MultiFab& mf, const amrex::Geometry& geom, amrex::Real Gamma, amrex::Real time);
 
 #endif

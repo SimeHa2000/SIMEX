@@ -495,4 +495,28 @@ void picardIterate(const amrex::MultiFab &cons, const amrex::MultiFab &expCons,
 }
 
 
+// void ViscousPicardSolver(const amrex::MultiFab &cons, const amrex::MultiFab &expCons, 
+//     amrex::MultiFab &picardVars, amrex::Real Gamma, amrex::Real dt,
+//     const amrex::Geometry &geom, const amrex::BoxArray &grids ,const amrex::DistributionMapping &dmap,
+//     const amrex::Vector<amrex::BCRec> &bc, int finest_level, int amrlev, externalBC externalBCtype)
+//     {
+
+//     amrex::GpuArray<amrex::Real,AMREX_SPACEDIM> dx = geom.CellSizeArray();
+
+//     //initialising picard variables
+//     initialisePicardVars(cons, expCons, picardVars, Gamma, dt, geom, bc);
+
+//     getCornerGradients(expCons, cornerGradients, );
+
+
+//     //gradients 
+//     Real dudx = 
+//     Real dvdy = 
+//     Real dudy = 
+//     Real dvdx =
+
+    
+//     }
+
+
 
